@@ -1,10 +1,14 @@
 #!/bin/bash
-# Builds dist/release: app-<version>.asar and latest.json. Pass --full to also build the installer and portable app.
+# Usage: scripts/release.sh "What changed" [--full]
+# Builds app-<version>.asar and latest.json and pushes them to the updates branch. --full also builds the installer.
 set -e; cd "$(dirname "$0")/.."; NOTES="$1"; V=$(node -p "require('./package.json').version"); OUT=dist/release
-rm -rf dist; if [ "$2" = "--full" ]; then npx electron-builder --win portable --publish never; else npx electron-builder --win dir --publish never; fi
-mkdir -p $OUT; cp dist/win-unpacked/resources/app.asar $OUT/app-$V.asar
-if [ "$2" = "--full" ]; then rm -f dist/win-unpacked/resources/elevate.exe; N=$(ls -d ~/.cache/electron-builder/nsis-3.0.4.1/nsis-*/ | head -1); (cd build; NSISDIR=$N "$N/linux/makensis" -V2 installer.nsi); cp "dist/Inkreel Setup.exe" $OUT/Inkreel.Setup.exe; cp "dist/Inkreel Portable.exe" $OUT/Inkreel.Portable.exe; fi
+rm -rf dist; npx electron-builder --win dir --publish never >/dev/null
+mkdir -p $OUT; cp dist/win-unpacked/resources/app.asar $OUT/app-$V.asar; rm -f dist/win-unpacked/resources/elevate.exe
 SHELL_V=$(grep -oP 'const SHELL = \K\d+' main/boot.js) V=$V NOTES="$NOTES" OUT=$OUT node -e '
 const fs=require("fs"),c=require("crypto"),{V,NOTES,OUT,SHELL_V}=process.env,f=`app-${V}.asar`,d=fs.readFileSync(`${OUT}/${f}`);
-fs.writeFileSync(`${OUT}/latest.json`,JSON.stringify({version:V,file:`https://github.com/CoolJames54321/inkreel/releases/download/v${V}/${f}`,size:d.length,sha256:c.createHash("sha256").update(d).digest("hex"),shell:+SHELL_V,notes:NOTES},null,1))'
-ls -la $OUT
+fs.writeFileSync(`${OUT}/latest.json`,JSON.stringify({version:V,file:f,size:d.length,sha256:c.createHash("sha256").update(d).digest("hex"),shell:+SHELL_V,notes:NOTES},null,1))'
+# The branch holds only the current update, without history, so the repository stays small.
+W=$(mktemp -d); cp $OUT/app-$V.asar $OUT/latest.json $W; export GIT_INDEX_FILE=$W/.index
+git --work-tree=$W add -f app-$V.asar latest.json; C=$(git commit-tree "$(git write-tree)" -m "Inkreel $V"); unset GIT_INDEX_FILE; git push -f origin $C:refs/heads/updates; rm -rf $W
+if [ "$2" = "--full" ]; then N=$(ls -d ~/.cache/electron-builder/nsis-3.0.4.1/nsis-*/ | head -1); (cd build; NSISDIR=$N "$N/linux/makensis" -V2 installer.nsi); fi
+ls -la dist $OUT

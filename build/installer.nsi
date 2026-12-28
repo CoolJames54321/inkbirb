@@ -6,7 +6,7 @@ OutFile "..\dist\Inkreel Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Inkreel"
 InstallDirRegKey HKCU "Software\Inkreel" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Inkreel"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
