@@ -3,7 +3,7 @@
 import { h, btn, num, select, check, drag, toast, menu, icon, setHint, row } from './ui.js';
 import { tools, setTools, setOpt, setColor, usedColor, onTools, swapColors } from './color.js';
 import { uid, mul, inv, pt, chain, T, Sc, ID, clamp, round, rectOf, union, mkCanvas, rgb2hex } from './util.js';
-import { Mask, hardStroke, softStroke, paintMask, cell, objBox, objAt, rasterObj, primeAppend, deriveCut, isBlank, flood, limits, mapPts, ptsBox } from './raster.js';
+import { Mask, hardStroke, softStroke, SoftStroke, primeObj, paintMask, cell, objBox, objAt, rasterObj, primeAppend, deriveCut, isBlank, flood, limits, mapPts, ptsBox } from './raster.js';
 import { hitBox, dragBox, drawBox, boxOf } from './transform.js';
 import { endMerge, S } from './store.js';
 
@@ -25,26 +25,29 @@ export class Painter {
     this.off = onTools(y => { if (y === 'tool') { if (tools.tool !== 'select') this.deselect(); } if (y === 'opt' || y === 'tool') this.cursor(); this.drawOver(); });
   }
   destroy() { this.off(); this.ro.disconnect(); }
-  resize() { const r = this.el.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; this.w = r.width; this.h = r.height; this.dpr = d; for (const c of [this.stage, this.over]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } if (!this.fitted || this.auto) this.fit(); this.paint(); }
+  resize() { const r = this.el.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; this.w = r.width; this.h = r.height; this.dpr = d; for (const c of [this.stage, this.over]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); c.style.width = c.width / d + 'px'; c.style.height = c.height / d + 'px'; } if (!this.fitted || this.auto) this.fit(); this.paint(); }
   fit() { if (!this.w) return; const [w, hh] = this.host.viewSize?.() || this.host.size(), z = Math.min((this.w - 48) / w, (this.h - 48) / hh); this.view = { ...this.view, z, x: (this.w - w * z) / 2, y: (this.h - hh * z) / 2 }; this.fitted = this.auto = true; this.redraw(); }
   zoomAt(x, y, k) { this.auto = false; const z = clamp(this.view.z * k, .03, 40), r = z / this.view.z; this.view.x = x - (x - this.view.x) * r; this.view.y = y - (y - this.view.y) * r; this.view.z = z; this.redraw(); this.host.viewChanged?.(); }
   zoomTo(z) { this.zoomAt(this.w / 2, this.h / 2, z / this.view.z); }
-  baseV() { const { z, x, y, flip, flipV } = this.view, m = [z, 0, 0, z, x, y]; if (!flip && !flipV) return m; const [w, hh] = this.host.viewSize?.() || this.host.size(); return chain(m, T(flip ? w : 0, flipV ? hh : 0), Sc(flip ? -1 : 1, flipV ? -1 : 1)); }
+  baseV() { const { z, flip, flipV } = this.view, d = this.dpr || 1, x = Math.round(this.view.x * d) / d, y = Math.round(this.view.y * d) / d, m = [z, 0, 0, z, x, y]; if (!flip && !flipV) return m; const [w, hh] = this.host.viewSize?.() || this.host.size(); return chain(m, T(flip ? w : 0, flipV ? hh : 0), Sc(flip ? -1 : 1, flipV ? -1 : 1)); }
   V() { const c = this.host.viewMat?.(); return c ? mul(this.baseV(), c) : this.baseV(); } // canvas -> css px
   LV() { return mul(this.V(), this.host.layerMat()); } // layer -> css px
   toLayer(e) { const r = this.over.getBoundingClientRect(); return pt(inv(this.LV()), e.clientX - r.left, e.clientY - r.top); }
   css(e) { const r = this.over.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   redraw() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); }
-  paint() { if (!this.w || !this.el.isConnected) return; const g = this.stage.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.stage.width, this.stage.height); this.host.render(g, mul(Sc(this.dpr), this.baseV()), this.override(), this.view.z * this.dpr < 2); this.drawOver(); if (this.view.z !== this.shownZ) { this.shownZ = this.view.z; Painter.onZoom?.(this.view.z); } }
+  paint() { if (!this.w || !this.el.isConnected) return; const g = this.stage.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.stage.width, this.stage.height); this.host.render(g, mul(Sc(this.dpr), this.baseV()), this.override(), !!S.settings.smoothView && this.view.z * this.dpr < 2); this.drawOver(); if (this.view.z !== this.shownZ) { this.shownZ = this.view.z; Painter.onZoom?.(this.view.z); } }
 
   // ---- live content while a tool is being dragged
   override() {
     const L = this.live; if (!L) return null; const [w, hh] = this.host.size(), l = limits(w, hh), W = l.x2 - l.x, H = l.y2 - l.y;
-    if (!this.lc || this.lc.width !== W || this.lc.height !== H) this.lc = mkCanvas(W, H); const g = this.lc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.translate(-l.x, -l.y);
+    if (!this.lc || this.lc.width !== W || this.lc.height !== H) { this.lc = mkCanvas(W, H); this.lcFor = null; } const g = this.lc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    const out = { c: this.lc, x: l.x, y: l.y, w: W, h: H }, r = L.flush?.(), base = this.host.objs(); let clipped = false;
+    if (L.flush && this.lcFor === L && this.lcBase === base) { if (!r) return out; g.save(); g.beginPath(); g.rect(...r); g.clip(); g.clearRect(...r); clipped = true; } else g.clearRect(0, 0, W, H); // only repaint what changed
+    this.lcFor = L; this.lcBase = base; g.translate(-l.x, -l.y);
     const put = r => { if (r) g.drawImage(r.c, r.x, r.y); };
     if (L.runs) for (const r of L.runs) { g.setTransform(1, 0, 0, 1, -l.x, -l.y); if (r.sel) g.transform(...L.D); g.imageSmoothingEnabled = true; put(cell(r.objs, w, hh)); }
     else { put(cell(this.host.objs() || [], w, hh)); if (L.c) { if (L.erase) g.globalCompositeOperation = 'destination-out'; g.globalAlpha = L.op; g.drawImage(L.c, L.x, L.y); } }
-    return { c: this.lc, x: l.x, y: l.y, w: W, h: H };
+    if (clipped) g.restore(); return out;
   }
   guides(g) {
     const [w, hh] = this.host.viewSize?.() || this.host.size(), { z, x, y } = this.view, W = w * z, H = hh * z, o = S.settings.overlays || {}; g.lineWidth = 1; g.strokeStyle = '#000'; g.strokeRect(Math.round(x) - .5, Math.round(y) - .5, Math.round(W) + 1, Math.round(H) + 1);
@@ -81,30 +84,42 @@ export class Painter {
     const at = ev => { const [x, y] = pt(inv(this.V()), ...this.css(ev)); this.cur = this.css(ev); if (x < 0 || y < 0 || x >= w || y >= hh) return; const d = g.getImageData(Math.floor(x), Math.floor(y), 1, 1).data; if (d[3]) { this.sampled = rgb2hex(d[0], d[1], d[2]); } this.drawOver(); };
     at(e); drag(e, at, () => { if (this.sampled) setColor(this.sampled); this.sampled = null; this.drawOver(); });
   }
-  mask() { const [w, hh] = this.host.size(), l = limits(w, hh); return new Mask(l.x, l.y, l.x2 - l.x, l.y2 - l.y); }
+  /** Buffers for a live stroke are kept between strokes; only the area that was used gets cleared. */
+  mask(soft) {
+    const [w, hh] = this.host.size(), l = limits(w, hh), W = l.x2 - l.x, H = l.y2 - l.y; let p = this.pool;
+    if (!p || p.m.w !== W || p.m.h !== H) p = this.pool = { m: new Mask(l.x, l.y, W, H), c: mkCanvas(W, H) }; if (p.used) { const [x, y, x2, y2] = p.used; for (let r = y; r < y2; r++) { p.m.data.fill(0, r * W + x, r * W + x2); p.sum?.fill(0, r * W + x, r * W + x2); } p.c.getContext('2d').clearRect(x, y, x2 - x, y2 - y); p.used = null; }
+    if (soft) p.sum ||= new Float32Array(W * H); p.m.sum = null; return p;
+  }
   stroke(e) {
-    const t = tools.tool, o = tools.set[t], erase = t === 'eraser', hard = t === 'pixel' || (erase && o.hard), fade = (o.fade || 0) / 100, m = this.mask(), c = mkCanvas(m.w, m.h), g = c.getContext('2d'), color = erase ? '#000000' : tools.color, q = 1 - o.smooth / 115;
-    let p = this.toLayer(e), raw = [p], pts = [...p], target = p, start = p;
-    const add = from => { // rasterize only the new part of the stroke
-      const b = ptsBox(pts.slice(from)), r = o.size / 2 + 3; if (hard) hardStroke(m, pts, o.size, ID, from); else softStroke(m, pts, o.size / 2, fade, from);
-      const x = clamp(Math.floor(b.x - r) - m.x, 0, m.w), y = clamp(Math.floor(b.y - r) - m.y, 0, m.h), x2 = clamp(Math.ceil(b.x2 + r) - m.x, 0, m.w), y2 = clamp(Math.ceil(b.y2 + r) - m.y, 0, m.h); paintMask(g, m, color, [x, y, x2 - x, y2 - y]);
+    const t = tools.tool, o = tools.set[t], erase = t === 'eraser', hard = t === 'pixel' || (erase && o.hard), fade = (o.fade || 0) / 100, pool = this.mask(!hard && fade > 0), m = pool.m, c = pool.c, g = c.getContext('2d'), color = erase ? '#000000' : tools.color, q = 1 - o.smooth / 115;
+    let p = this.toLayer(e), raw = [p], pts = [...p], target = p, start = p, done = 0, dirty = null; const soft = hard ? null : new SoftStroke(m, o.size / 2, fade, pool.sum); if (soft) m.sum = soft.sum;
+    const mark = r => { if (!r) return; const b = [r[0], r[1], r[0] + r[2], r[1] + r[3]], j = a => a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b; dirty = j(dirty); pool.used = j(pool.used); };
+    // Points are only collected as the mouse moves. Pixels are worked out once per screen refresh.
+    const flush = () => {
+      if (done < pts.length) {
+        if (soft) { for (; done < pts.length; done += 2) soft.to(pts[done], pts[done + 1]); mark(soft.take()); }
+        else { const from = Math.max(0, done - 2), b = ptsBox(pts.slice(from)), r = o.size / 2 + 3; hardStroke(m, pts, o.size, ID, from); done = pts.length; const x = clamp(Math.floor(b.x - r) - m.x, 0, m.w), y = clamp(Math.floor(b.y - r) - m.y, 0, m.h), x2 = clamp(Math.ceil(b.x2 + r) - m.x, 0, m.w), y2 = clamp(Math.ceil(b.y2 + r) - m.y, 0, m.h); if (x2 > x && y2 > y) mark([x, y, x2 - x, y2 - y]); }
+      }
+      const d = dirty; dirty = null; if (!d) return null; const r = [d[0], d[1], d[2] - d[0], d[3] - d[1]]; paintMask(g, m, color, r); return r;
     };
     const push = n => { // smooth corners between samples with quadratic curves
-      raw.push(n); const k = raw.length; if (k < 3) return; const a = raw[k - 3], b = raw[k - 2], s = k === 3 ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f = [(b[0] + n[0]) / 2, (b[1] + n[1]) / 2], N = clamp(Math.ceil(Math.hypot(f[0] - s[0], f[1] - s[1]) / 3), 1, 24), from = pts.length - 2;
-      for (let i = 1; i <= N; i++) { const u = i / N, v = 1 - u; pts.push(v * v * s[0] + 2 * u * v * b[0] + u * u * f[0], v * v * s[1] + 2 * u * v * b[1] + u * u * f[1]); } add(from);
+      raw.push(n); const k = raw.length; if (k < 3) return; const a = raw[k - 3], b = raw[k - 2], s = k === 3 ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f = [(b[0] + n[0]) / 2, (b[1] + n[1]) / 2], N = clamp(Math.ceil(Math.hypot(f[0] - s[0], f[1] - s[1]) / 3), 1, 24);
+      for (let i = 1; i <= N; i++) { const u = i / N, v = 1 - u; pts.push(v * v * s[0] + 2 * u * v * b[0] + u * u * f[0], v * v * s[1] + 2 * u * v * b[1] + u * u * f[1]); }
     };
-    add(0); this.live = { c, x: m.x, y: m.y, op: (erase ? 100 : o.op) / 100, erase }; this.redraw();
+    this.live = { c, x: m.x, y: m.y, op: (erase ? 100 : o.op) / 100, erase, flush }; this.redraw();
     drag(e, ev => {
       for (const v of ev.getCoalescedEvents?.() || [ev]) { let n = this.toLayer(v); if (ev.shiftKey) { const a = Math.abs(n[0] - start[0]) > Math.abs(n[1] - start[1]); n = a ? [n[0], start[1]] : [start[0], n[1]]; } target = n; const l = [p[0] + (n[0] - p[0]) * q, p[1] + (n[1] - p[1]) * q]; if (Math.hypot(l[0] - p[0], l[1] - p[1]) * this.view.z < .7) continue; p = l; push(p); }
       this.cur = this.css(ev); this.redraw();
     }, () => {
-      if (raw.length > 1) { if (Math.hypot(target[0] - p[0], target[1] - p[1]) > .5) push(target); const l = raw[raw.length - 1], from = pts.length - 2; pts.push(...l); add(from); }
-      if (erase) this.commitErase({ pts: pts.map(v => round(v, 1)), size: o.size, hard, fade }, m); else { this.append({ t: 's', pts: pts.map(v => round(v, 1)), size: o.size, hard, fade, color, op: o.op / 100 }, t === 'pixel' ? 'Pixel pen' : 'Brush'); usedColor(color); }
+      if (raw.length > 1) { if (Math.hypot(target[0] - p[0], target[1] - p[1]) > .5) push(target); pts.push(...raw[raw.length - 1]); }
+      flush(); if (soft) { soft.stamp(pts[pts.length - 2], pts[pts.length - 1]); mark(soft.take()); flush(); }
+      if (erase) { if (m.sum && pool.used) m.fold(pool.used); this.commitErase({ pts: pts.map(v => round(v, 1)), size: o.size, hard, fade }, m); }
+      else { const u = pool.used; this.append({ t: 's', pts: pts.map(v => round(v, 1)), size: o.size, hard, fade, color, op: o.op / 100 }, t === 'pixel' ? 'Pixel pen' : 'Brush', false, u && (() => { const w = u[2] - u[0], h2 = u[3] - u[1], k = mkCanvas(w, h2); k.getContext('2d', { willReadFrequently: true }).drawImage(c, -u[0], -u[1]); return { c: k, x: m.x + u[0], y: m.y + u[1], w, h: h2 }; })()); usedColor(color); }
       this.live = null; this.redraw();
     });
   }
-  append(o, label, bottom) {
-    const prev = this.host.objs() || [], obj = { id: uid('o'), m: ID, cuts: [], ...o }, next = bottom ? [obj, ...prev] : [...prev, obj]; this.host.setObjs(label, next); if (!bottom) primeAppend(prev, next, ...this.host.size()); return obj;
+  append(o, label, bottom, drawn) {
+    const prev = this.host.objs() || [], obj = { id: uid('o'), m: ID, cuts: [], ...o }, next = bottom ? [obj, ...prev] : [...prev, obj]; if (drawn) primeObj(obj, drawn); this.host.setObjs(label, next); if (!bottom) primeAppend(prev, next, ...this.host.size()); return obj;
   }
   commitErase(s, mask) {
     const [w, hh] = this.host.size(), objs = this.host.objs() || [], b = ptsBox(s.pts), r = s.size / 2 + 1; let changed = false;

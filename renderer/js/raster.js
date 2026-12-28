@@ -5,6 +5,8 @@ import { image } from './media.js';
 
 export class Mask {
   constructor(x, y, w, h) { this.x = Math.floor(x); this.y = Math.floor(y); this.w = Math.max(1, Math.ceil(w)); this.h = Math.max(1, Math.ceil(h)); this.data = new Uint8Array(this.w * this.h); }
+  /** Write blended paint into data for the area [x, y, x2, y2]. */
+  fold([x, y, x2, y2]) { for (let r = y; r < y2; r++) for (let i = r * this.w + x, e = r * this.w + x2; i < e; i++) this.data[i] = fold(this, i); }
 }
 const tips = new Map();
 function hardTip(size, a, b, c, d) {
@@ -35,32 +37,52 @@ export function hardStroke(mask, pts, size, m = ID, from = 0) {
     while (px !== nx || py !== ny) { const e2 = 2 * err; if (e2 > -dy) { err -= dy; px += sx; } if (e2 < dx) { err += dx; py += sy; } stamp(px, py); }
   }
 }
-/** Fade brush: opacity falls off with distance from the stroke path. fade 0 = crisp antialiased, 1 = soft from the center. */
-export function softStroke(mask, pts, radius, fade, from = 0) {
-  const inner = Math.max(0, Math.min(radius * (1 - fade), radius - .5)), outer = Math.max(radius, inner + 1), N = 512, lut = new Uint8Array(N + 1);
-  for (let i = 0; i <= N; i++) { const d = i / N * outer, t = clamp((d - inner) / (outer - inner), 0, 1); lut[i] = Math.round(255 * (1 - t * t * (3 - 2 * t))); }
-  const k = N / outer, o2 = outer * outer, { w, h, data } = mask, ox = mask.x, oy = mask.y;
-  const seg = (ax, ay, bx, by) => {
-    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - outer) - ox), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + outer) - ox);
-    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - outer) - oy), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + outer) - oy);
-    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1e-9;
-    for (let y = y0; y <= y1; y++) {
-      const py = y + oy + .5 - ay; let i = y * w + x0;
-      for (let x = x0; x <= x1; x++, i++) {
-        const px = x + ox + .5 - ax; let t = (px * dx + py * dy) / L; t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = px - t * dx, ey = py - t * dy, d2 = ex * ex + ey * ey;
-        if (d2 < o2) { const v = lut[(Math.sqrt(d2) * k) | 0]; if (v > data[i]) data[i] = v; }
-      }
-    }
-  };
-  let ax = pts[from], ay = pts[from + 1]; if (pts.length - from <= 2) return seg(ax, ay, ax, ay);
-  const min = Math.max(.6, radius * .1) ** 2;
-  for (let i = from + 2; i < pts.length; i += 2) { const bx = pts[i], by = pts[i + 1]; if ((bx - ax) ** 2 + (by - ay) ** 2 < min && i < pts.length - 2) continue; seg(ax, ay, bx, by); ax = bx; ay = by; }
+// ---- fade brush
+const kernels = new Map(), TAU = 5.5, LUTN = 2048, FILL = new Uint8Array(LUTN + 1); for (let i = 0; i <= LUTN; i++) FILL[i] = Math.round(255 * (1 - Math.exp(-i / LUTN * 8)));
+const falloff = (d, inner, outer) => { const t = clamp((d - inner) / (outer - inner), 0, 1); return 1 - t * t * (3 - 2 * t); };
+/** Radial paint density which, summed along a straight line, reproduces the brush profile (numeric Abel inverse). */
+function density(inner, outer, N = 160) {
+  const T = new Float64Array(N), k = new Float64Array(N + 1), h = outer / N, r = i => i * h;
+  for (let j = 0; j < N; j++) T[j] = -Math.log(1 - Math.min(1 - Math.exp(-TAU), falloff(r(j) + h * .5, inner, outer)));
+  for (let j = N - 1; j >= 0; j--) { const y = r(j) + h * .5, y2 = y * y, L = i => Math.sqrt(Math.max(0, r(i) ** 2 - y2)); let sum = 0; for (let i = j + 1; i < N; i++) sum += k[i] * (L(i + 1) - L(i)); k[j] = Math.max(0, (T[j] / 2 - sum) / L(j + 1)); }
+  return d => { const x = clamp(d / h - .5, 0, N), a = Math.floor(x); return k[a] + ((k[a + 1] || 0) - k[a]) * (x - a); };
 }
+function softTip(radius, fade) {
+  const id = radius.toFixed(2) + '/' + fade.toFixed(3); let t = kernels.get(id); if (t) return t;
+  const inner = Math.max(0, Math.min(radius * (1 - fade), radius - .5)), outer = Math.max(radius, inner + 1), blend = fade > .02 && radius > 1.5;
+  t = { R: Math.ceil(outer) + 1, outer, inner, blend, step: Math.max(.5, Math.min(radius * .1, Math.sqrt(radius * .5))), q: radius < 16 ? 8 : radius < 60 ? 4 : 2, dens: blend ? density(Math.min(inner, radius * .75), outer) : null, subs: new Map() };
+  kernels.set(id, t); if (kernels.size > 12) kernels.delete(kernels.keys().next().value); return t;
+}
+function tipAt(t, fx, fy) { // the tip sampled at one sub-pixel offset
+  const id = fy * t.q + fx; let s = t.subs.get(id); if (s) return s; const { R, outer } = t, n = 2 * R + 1, a = new Uint8Array(n * n), d = t.blend ? new Float32Array(n * n) : null, span = new Int16Array(n * 2), ox = (fx + .5) / t.q - .5, oy = (fy + .5) / t.q - .5;
+  for (let y = 0; y < n; y++) { let x0 = n, x1 = 0; for (let x = 0; x < n; x++) { const e = Math.hypot(x - R - ox, y - R - oy); if (e >= outer) continue; if (x < x0) x0 = x; x1 = x + 1; a[y * n + x] = Math.round(255 * falloff(e, t.inner, outer)); if (d) d[y * n + x] = t.dens(e) * t.step * LUTN / 8; } span[y * 2] = x0; span[y * 2 + 1] = x1; }
+  s = { n, a, d, span }; t.subs.set(id, s); return s;
+}
+/** Lays paint along a path. Overlapping passes add up smoothly instead of leaving ridges, and cost depends on
+    distance travelled in brush widths, not on how many mouse events arrive. */
+export class SoftStroke {
+  constructor(mask, radius, fade, buf) { this.m = mask; this.t = softTip(radius, fade); this.sum = this.t.blend ? buf || new Float32Array(mask.w * mask.h) : null; this.left = 0; this.box = null; }
+  stamp(x, y) {
+    const t = this.t, m = this.m, ix = Math.floor(x), iy = Math.floor(y), s = tipAt(t, Math.min(t.q - 1, Math.floor((x - ix) * t.q)), Math.min(t.q - 1, Math.floor((y - iy) * t.q))), n = s.n, X = ix - t.R - m.x, Y = iy - t.R - m.y, { w, h, data } = m, sum = this.sum, a = s.a, d = s.d;
+    for (let r = Math.max(0, -Y), e = Math.min(n, h - Y); r < e; r++) { const x0 = Math.max(s.span[r * 2], -X), x1 = Math.min(s.span[r * 2 + 1], w - X); let i = (Y + r) * w + X + x0, k = r * n + x0; if (d) for (const z = r * n + x1; k < z; k++, i++) { if (a[k] > data[i]) data[i] = a[k]; sum[i] += d[k]; } else for (const z = r * n + x1; k < z; k++, i++) if (a[k] > data[i]) data[i] = a[k]; }
+    const b = this.box, q = [Math.max(0, X), Math.max(0, Y), Math.min(w, X + n), Math.min(h, Y + n)]; if (q[2] <= q[0] || q[3] <= q[1]) return; if (!b) this.box = q; else { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[2] > b[2]) b[2] = q[2]; if (q[3] > b[3]) b[3] = q[3]; }
+  }
+  to(x, y) {
+    if (this.px === undefined) { this.px = x; this.py = y; this.stamp(x, y); return; } const dx = x - this.px, dy = y - this.py, L = Math.hypot(dx, dy), st = this.t.step; if (!L) return;
+    let d = st - this.left; for (; d <= L; d += st) this.stamp(this.px + dx * d / L, this.py + dy * d / L); this.left = L - (d - st); this.px = x; this.py = y;
+  }
+  /** Changed area since the last call, as [x, y, w, h]. */
+  take() { const b = this.box; this.box = null; return b && [b[0], b[1], b[2] - b[0], b[3] - b[1]]; }
+}
+export function softStroke(mask, pts, radius, fade) {
+  const s = new SoftStroke(mask, radius, fade); for (let i = 0; i < pts.length; i += 2) s.to(pts[i], pts[i + 1]); s.stamp(pts[pts.length - 2], pts[pts.length - 1]); mask.sum = s.sum; return s;
+}
+/** Fold blended paint into the mask's own opacity for one area. */
+const fold = (m, i) => { const t = m.sum[i]; return t ? Math.max(m.data[i], FILL[t >= LUTN ? LUTN : t | 0]) : m.data[i]; };
 export function paintMask(ctx, mask, color, r) { // r = dirty rect in mask pixels
   const x = r ? r[0] : 0, y = r ? r[1] : 0, w = r ? r[2] : mask.w, h = r ? r[3] : mask.h; if (w <= 0 || h <= 0) return;
   const im = new ImageData(w, h), u = new Uint32Array(im.data.buffer), [cr, cg, cb] = hex2rgb(color), rgb = cr | cg << 8 | cb << 16;
-  for (let j = 0; j < h; j++) { let i = (y + j) * mask.w + x, o = j * w; for (let k = 0; k < w; k++, i++, o++) { const a = mask.data[i]; if (a) u[o] = rgb | a << 24; } }
+  for (let j = 0; j < h; j++) { let i = (y + j) * mask.w + x, o = j * w; for (let k = 0; k < w; k++, i++, o++) { const a = mask.sum ? fold(mask, i) : mask.data[i]; if (a) u[o] = rgb | a << 24; } }
   ctx.putImageData(im, x, y);
 }
 const mapPts = (m, p) => { const o = new Array(p.length); for (let i = 0; i < p.length; i += 2) { o[i] = m[0] * p[i] + m[2] * p[i + 1] + m[4]; o[i + 1] = m[1] * p[i] + m[3] * p[i + 1] + m[5]; } return o; };
@@ -124,6 +146,8 @@ function applyCuts(g, o, b, cuts) {
     g.globalCompositeOperation = 'source-over';
   }
 }
+/** Reuse pixels that were already drawn live as the finished object's raster. */
+export const primeObj = (o, r) => objCache.set(o, r);
 const derived = new WeakMap();
 /** Note that next is prev plus extra cuts, so its raster can be built from prev's. */
 export const deriveCut = (prev, next) => derived.set(next, prev);

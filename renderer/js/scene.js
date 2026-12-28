@@ -73,7 +73,7 @@ export function renderScene(ctx, s, f, { base, cam = false, override = null, oni
   else if (bg && s.bg) { ctx.setTransform(...base); ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.w, s.h); }
   const put = (g, l, ff, r, alpha, blend = 'source-over') => {
     const lt = layerTf(l, ff), a = alpha * (lt.o ?? 1); if (a <= 0) return;
-    g.setTransform(...mul(mul(matFor(l), tfMat(lt, s.w, s.h)), r.m || [1, 0, 0, 1, 0, 0])); g.imageSmoothingEnabled = smooth; g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.setTransform(...mul(mul(matFor(l), tfMat(lt, s.w, s.h)), r.m || [1, 0, 0, 1, 0, 0])); g.imageSmoothingEnabled = smooth || l.type !== 'draw'; g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   };
   const content = l => override && override.id === l.id ? override.r : layerContent(s, l, f, playing);
   for (let i = s.layers.length - 1; i >= 0; i--) {
