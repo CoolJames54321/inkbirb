@@ -85,5 +85,5 @@
       "artifactName": "Inkreel Portable.${ext}"
     }
   },
-  "updateFeed": "https://github.com/CoolJames54321/inkreel/releases/latest/download/latest.json"
+  "updateFeed": "https://raw.githubusercontent.com/CoolJames54321/inkreel/updates/latest.json"
 }

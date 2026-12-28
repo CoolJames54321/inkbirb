@@ -129,7 +129,7 @@ handle('autosave', async (json, meta) => {
   await fsp.writeFile(path.join(session, 'meta.json'), JSON.stringify(meta));
 });
 handle('close', async () => { forceClose = true; await dropSession(session); win.destroy(); });
-handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkreel/releases/latest'));
+handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkreel#install'));
 handle('show-file', f => shell.showItemInFolder(f));
 
 const IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'], AUD = ['mp3', 'wav', 'ogg', 'opus', 'flac', 'm4a', 'aac', 'wma', 'aiff', 'aif'], VID = ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'wmv', 'mpg', 'mpeg', 'gif'];
