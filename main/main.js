@@ -6,7 +6,7 @@ const ff = require('./ffmpeg');
 
 const EXT = 'inkreel';
 if (process.env.INKREEL_DATA) app.setPath('userData', process.env.INKREEL_DATA);
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+if (!app.isReady()) protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const root = path.join(__dirname, '../renderer');
@@ -59,7 +59,7 @@ function createWindow() {
     backgroundColor: '#f0f0f0', title: 'Inkreel', icon: path.join(__dirname, '../renderer/icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  win.once('ready-to-show', () => { if (!process.env.INKREEL_NOMAX) win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { if (!process.env.INKREEL_NOMAX) win.maximize(); win.show(); app.emit('inkreel-shown'); });
   win.loadURL('app://inkreel/index.html');
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -88,8 +88,8 @@ handle('boot', async () => {
   }
   stale.sort((a, b) => b.time - a.time);
   for (const s of stale.slice(5)) await dropSession(path.join(sessionsDir(), s.id));
-  session = newSession();
-  return { settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: app.getVersion() };
+  session = newSession(); app.emit('inkreel-good');
+  return { notes: global.inkreelNotes || null, needsInstaller: global.inkreelNeedsInstaller || null, settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: require('../package.json').version };
 });
 handle('settings', s => writeSettings(s));
 handle('new', async () => { const old = session; session = newSession(); await dropSession(old); });
@@ -129,6 +129,7 @@ handle('autosave', async (json, meta) => {
   await fsp.writeFile(path.join(session, 'meta.json'), JSON.stringify(meta));
 });
 handle('close', async () => { forceClose = true; await dropSession(session); win.destroy(); });
+handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkreel/releases/latest'));
 handle('show-file', f => shell.showItemInFolder(f));
 
 const IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'], AUD = ['mp3', 'wav', 'ogg', 'opus', 'flac', 'm4a', 'aac', 'wma', 'aiff', 'aif'], VID = ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'wmv', 'mpg', 'mpeg', 'gif'];

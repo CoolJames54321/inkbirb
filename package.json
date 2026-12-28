@@ -1,14 +1,13 @@
 {
   "name": "inkreel",
   "productName": "Inkreel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Storyboard, animate and edit cartoons",
-  "main": "main/main.js",
+  "main": "main/boot.js",
   "author": "Inkreel",
   "license": "UNLICENSED",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win"
+    "start": "electron ."
   },
   "dependencies": {
     "immer": "^11.2.26",
@@ -85,5 +84,6 @@
     "portable": {
       "artifactName": "Inkreel Portable.${ext}"
     }
-  }
+  },
+  "updateFeed": "https://github.com/CoolJames54321/inkreel/releases/latest/download/latest.json"
 }
