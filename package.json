@@ -1,0 +1,89 @@
+{
+  "name": "inkreel",
+  "productName": "Inkreel",
+  "version": "1.0.0",
+  "description": "Storyboard, animate and edit cartoons",
+  "main": "main/main.js",
+  "author": "Inkreel",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "immer": "^11.2.26",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "lucide-static": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "resedit": "^3.1.1"
+  },
+  "build": {
+    "appId": "app.inkreel.desktop",
+    "productName": "Inkreel",
+    "electronVersion": "45.8.2",
+    "files": [
+      "main/**",
+      "renderer/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/win/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      },
+      {
+        "from": "THIRD-PARTY.txt",
+        "to": "THIRD-PARTY.txt"
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "fileAssociations": [
+      {
+        "ext": "inkreel",
+        "name": "Inkreel Project",
+        "description": "Inkreel Project",
+        "icon": "build/icon.ico"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Inkreel Setup.${ext}",
+      "createDesktopShortcut": true
+    },
+    "portable": {
+      "artifactName": "Inkreel Portable.${ext}"
+    }
+  }
+}

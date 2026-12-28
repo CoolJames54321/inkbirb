@@ -1,0 +1,2 @@
+import globals from 'globals';
+export default [{ files: ['renderer/js/*.js'], ignores: ['renderer/js/icons.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: globals.browser }, rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }], 'no-dupe-keys': 'error', 'no-redeclare': 'error', 'no-const-assign': 'error', 'no-import-assign': 'error' } }];

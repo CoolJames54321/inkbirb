@@ -1,0 +1,18 @@
+import { h, btn, icon, drag, select } from './ui.js';
+import { renderSeq, seqAudio, seqLen, Player } from './sequence.js';
+import { on } from './store.js';
+import { clamp, timecode, mkCanvas } from './util.js';
+/** Full-window player for a sequence. get() returns {seq, marks:[{start,dur,id}]}. */
+export function openPlayer(title, get, { from = 0, actions = [] } = {}) {
+  let { seq, marks } = get(), f = from, loop = false; const len = () => Math.max(1, seq.len || seqLen(seq)), cv = mkCanvas(seq.w, seq.h), g = cv.getContext('2d'); cv.className = 'pv';
+  const paint = playing => renderSeq(g, seq, f, { k: cv.width / seq.w, playing, tag: 'pv' }), bar = h('div.pvbar', { tabIndex: 0, role: 'slider', 'aria-label': 'Position' }), fill = h('i'), tm = h('span.mono'), pb = h('span');
+  const ui = () => { fill.style.width = f / Math.max(1, len() - 1) * 100 + '%'; tm.textContent = `${timecode(f, seq.fps)} / ${timecode(len(), seq.fps)}`; pb.replaceChildren(btn(P.on ? 'pause' : 'play', P.on ? 'Pause' : 'Play', toggle, { key: 'Space', size: 20 })); if (marks) { const i = marks.findIndex(m => f >= m.start && f < m.start + m.dur); cnt.textContent = i >= 0 ? `Board ${i + 1} of ${marks.length}` : ''; } };
+  const P = new Player({ fps: () => seq.fps, range: () => [0, len()], loop: () => loop, audio: () => seqAudio(seq), frame: n => { f = n; paint(true); ui(); }, stop: () => { paint(); ui(); } });
+  const toggle = async () => { if (P.on) { P.halt(); paint(); ui(); } else { const p = P.play(f); P.on = true; ui(); await p; ui(); } }, seek = n => { const was = P.on; P.halt(); f = clamp(Math.round(n), 0, len() - 1); paint(); ui(); if (was) P.play(f); };
+  const cnt = h('span.pvc'), jump = d => { const s = marks.map(m => m.start); const i = s.findLastIndex(x => x <= f); seek(d < 0 ? (f - s[i] > seq.fps / 2 ? s[i] : s[Math.max(0, i - 1)]) : s[Math.min(s.length - 1, i + 1)]); };
+  bar.append(fill, ...(marks || []).slice(1).map(m => h('b', { style: { left: m.start / Math.max(1, len() - 1) * 100 + '%' } }))); bar.onpointerdown = e => { const r = bar.getBoundingClientRect(), mv = ev => seek((ev.clientX - r.left) / r.width * (len() - 1)); mv(e); drag(e, mv); };
+  const d = h('dialog.player', { 'aria-label': title }, h('div.ph', null, h('h3', null, title), cnt, h('span.sp'), actions.map(a => h('button.tb', { onclick: () => { close(); a.on(); } }, a.label)), btn('maximize', 'Full screen', () => document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen(), { key: 'F' }), btn('x', 'Close', () => close(), { key: 'Esc' })), h('div.pvw', null, cv), bar,
+    h('div.pvc2', null, marks && btn('skip-back', 'Previous board', () => jump(-1), { key: 'Left' }), pb, marks && btn('skip-forward', 'Next board', () => jump(1), { key: 'Right' }), tm, h('span.sp'), select({ .5: '0.5x speed', 1: '1x speed', 1.5: '1.5x speed', 2: '2x speed' }, 1, v => { P.speed = +v; if (P.on) seek(f); }, 'Playback speed (sound plays at 1x only)'), (() => { const b = btn('repeat', 'Loop', () => { loop = !loop; b.classList.toggle('on', loop); }); return b; })()));
+  const off = on(w => { if (w === 'media' && !P.on) paint(); }), close = () => d.close(); d.addEventListener('close', () => { P.halt(); off(); d.remove(); }); d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === ' ') { e.preventDefault(); toggle(); } else if (e.key === 'ArrowLeft') marks && jump(-1); else if (e.key === 'ArrowRight') marks && jump(1); else if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen(); });
+  document.body.append(d); d.showModal(); bar.focus(); paint(); ui(); toggle();
+}
