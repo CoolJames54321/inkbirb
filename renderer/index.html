@@ -7,21 +7,19 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="top">
-  <div id="tabs" role="tablist" aria-label="Workspace"></div>
-  <button id="filebtn" class="tb quiet" type="button">File</button>
-  <button id="undo" class="b" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
-  <button id="redo" class="b" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"></button>
-  <div id="doc"><span id="pname"></span><span id="dirty" title="Unsaved changes" hidden></span></div>
-</header>
-<main>
-  <div id="left"></div>
-  <div id="center"></div>
-  <div id="sx" class="split x"></div>
-  <aside id="side"><div id="ctx"></div><div id="sy" class="split y"></div><div id="lib"></div></aside>
-</main>
-<div id="jobs" aria-live="polite"></div>
-<div id="toasts" aria-live="polite"></div>
+<header id="top"><div id="tabs" role="tablist" aria-label="Workspace"></div><div id="tbar" role="toolbar" aria-label="Main toolbar"></div></header>
+<div id="main">
+  <div id="left" class="col"></div>
+  <div id="sleft" class="split x"></div>
+  <div id="work">
+    <div id="center"></div>
+    <div id="sbottom" class="split y"></div>
+    <div id="bottom"></div>
+  </div>
+  <div id="sright" class="split x"></div>
+  <div id="right" class="col"></div>
+</div>
+<footer id="status"><div id="hint" aria-live="polite"></div><div id="jobs" aria-live="polite"></div><button id="saved" type="button" aria-label="Save"></button><div id="zoom"><select id="zsel" class="in" title="Zoom level" aria-label="Zoom level"></select><input id="zsl" class="sl" type="range" min="-500" max="530" title="Zoom" aria-label="Zoom"></div></footer>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

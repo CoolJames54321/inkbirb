@@ -6,7 +6,8 @@ for (const [k, ch] of Object.entries({
   saveDialog: 'save-dialog', save: 'save', autosave: 'autosave', close: 'close', showFile: 'show-file', importDialog: 'import-dialog', importFile: 'import', frames: 'frames',
   exportStart: 'export-start', exportFrame: 'export-frame', exportEnd: 'export-end', exportAbort: 'export-abort'
 })) api[k] = call(ch);
+api.setMenu = t => ipcRenderer.send('menu', t);
 api.cancelJob = id => ipcRenderer.send('cancel-job', id);
 api.pathFor = f => webUtils.getPathForFile(f);
-for (const [k, ch] of Object.entries({ onJob: 'job', onClose: 'close-request', onOpenFile: 'open-file' })) api[k] = fn => ipcRenderer.on(ch, (_e, a) => fn(a));
+for (const [k, ch] of Object.entries({ onJob: 'job', onClose: 'close-request', onOpenFile: 'open-file', onMenu: 'menu' })) api[k] = fn => ipcRenderer.on(ch, (_e, a) => fn(a));
 contextBridge.exposeInMainWorld('native', api);
