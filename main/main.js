@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, Menu, nativeTheme } = require('electron');
 const path = require('path'), fs = require('fs'), fsp = fs.promises, crypto = require('crypto');
 const { Readable } = require('stream');
 const { saveProject, openProject } = require('./project-file');
@@ -56,11 +56,9 @@ function createWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
     width: Math.min(1600, width), height: Math.min(980, height), minWidth: 1080, minHeight: 640, show: false,
-    backgroundColor: '#1d1e20', title: 'Inkreel', titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#18191b', symbolColor: '#c9cbce', height: 40 },
+    backgroundColor: '#f0f0f0', title: 'Inkreel', icon: path.join(__dirname, '../renderer/icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  win.setMenu(null);
   win.once('ready-to-show', () => { if (!process.env.INKREEL_NOMAX) win.maximize(); win.show(); });
   win.loadURL('app://inkreel/index.html');
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -74,7 +72,7 @@ app.on('second-instance', (_e, argv) => {
   win.focus();
   const f = argFile(argv); if (f) win.webContents.send('open-file', f);
 });
-app.whenReady().then(() => { protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true }); createWindow(); });
+app.whenReady().then(() => { nativeTheme.themeSource = 'light'; Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true }); createWindow(); });
 app.on('window-all-closed', () => app.quit());
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e.message || String(e) }; } });
@@ -183,6 +181,9 @@ handle('frames', async (id, file, dur, fps, name) => {
   framing.set(id, job);
   return job;
 });
+// The page describes the menu bar; real Windows menus are built from it. Shortcuts are shown here but handled by the page.
+const menuItems = list => list.map(i => i.type === 'separator' ? i : { label: i.label, type: i.type || 'normal', checked: !!i.checked, enabled: i.enabled !== false, accelerator: i.key || undefined, registerAccelerator: false, submenu: i.submenu && menuItems(i.submenu), click: i.id ? () => win.webContents.send('menu', i.id) : undefined });
+ipcMain.on('menu', (_e, t) => { try { const m = Menu.buildFromTemplate(menuItems(t)); if (process.env.INKREEL_DATA) global.__menu = m; win.setMenu(m); } catch (e) { console.error(e); } });
 ipcMain.on('cancel-job', (_e, id) => ff.cancel(id));
 
 handle('export-start', async o => {
