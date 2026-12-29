@@ -4,6 +4,7 @@ import { S } from './store.js';
 import { mul, chain, T, Rot, Sc, DEG, keyVal, clamp, mkCanvas, rand, uid, hex2rgb } from './util.js';
 import { renderScene, sceneAudio, camAt } from './scene.js';
 import { cell } from './raster.js';
+import { flowOrder, boardAudio } from './flow.js';
 import { image, videoAt, audioBuffer, actx, pauseVideos, settle } from './media.js';
 
 // id: [label, group, default, min, max, step, unit]
@@ -161,7 +162,11 @@ export class Player {
 export async function mixdown(q, a, b) { // -> WAV bytes, or null when the range is silent
   const list = seqAudio(q); if (!list.length) return null; for (const s of list) audioBuffer(s.asset); await settle();
   const sec = (b - a) / q.fps, ctx = new OfflineAudioContext(2, Math.ceil(sec * 48000), 48000); if (!schedule(ctx, list, a / q.fps, 0).length) return null;
-  const r = await ctx.startRendering(), L = r.getChannelData(0), R = r.getChannelData(1), n = L.length, out = new DataView(new ArrayBuffer(44 + n * 4)), str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  return wavOf(await ctx.startRendering());
+}
+/** 16-bit stereo WAV bytes. */
+export function wavOf(r) {
+  const L = r.getChannelData(0), R = r.getChannelData(1), n = L.length, out = new DataView(new ArrayBuffer(44 + n * 4)), str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
   str(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, 48000, true); out.setUint32(28, 192000, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * 4, true);
   for (let i = 0; i < n; i++) { out.setInt16(44 + i * 4, clamp(L[i], -1, 1) * 32767, true); out.setInt16(46 + i * 4, clamp(R[i], -1, 1) * 32767, true); }
   return out.buffer;
@@ -173,7 +178,7 @@ export const MOVES = { none: 'None', in: 'Zoom in', out: 'Zoom out', left: 'Pan 
 /** Storyboard preview as a sequence. Also returns the start frame of each board. */
 export function reelSeq(p = S.p) {
   const R = p.reel, clips = [], starts = []; let at = 0; const F = s => Math.max(1, Math.round(s * R.fps));
-  const list = p.board.items.filter(i => i.inReel && !i.skip).sort((a, b) => a.order - b.order);
+  const list = flowOrder(p.board).list.filter(i => !i.skip);
   list.forEach((it, n) => {
     const dur = F(it.dur || R.def), keys = {}, K = (id, a, b) => keys[id] = [{ t: 0, v: a, e: 'easeInOut' }, { t: dur, v: b, e: 'linear' }], z = it.moveAmt ?? 15;
     if (it.move === 'in') K('scale', 100, 100 + z); if (it.move === 'out') K('scale', 100 + z, 100); const dx = R.w * z / 200, dy = R.h * z / 200, props = {};
@@ -182,7 +187,7 @@ export function reelSeq(p = S.p) {
     clips.push(newClip(kind, { id: 'b' + it.id, tr: n % 2 ? 'vb' : 'va', asset: it.asset, start: at, dur, props, keys, speed: 1, tin: { type: has ? it.trans : 'none', d }, mute: it.type === 'video' && it.quiet }));
     if (over) { const prev = clips.filter(c => c.tr === (n % 2 ? 'va' : 'vb')).pop(); if (prev) prev.hold = over; }
     if (R.captions && it.caption) clips.push(newClip('text', { id: 't' + it.id, tr: 'vt', start: at, dur, props: { y: R.h * .41 }, text: { ...TEXT, text: it.caption, size: Math.round(R.h * .042), bg: 'rgba(0,0,0,.65)', width: R.w * .8, bold: false } }));
-    for (const a of it.audio || []) { const A = p.lib.items[a.asset]; if (!A) continue; clips.push(newClip('audio', { id: 'a' + a.id, tr: 'as', asset: a.asset, start: at + Math.round((a.at || 0) * R.fps), dur: Math.max(1, Math.min(F(A.dur - (a.in || 0)), a.stop ? dur - Math.round((a.at || 0) * R.fps) : 1e9)), in: a.in || 0, props: { vol: (a.vol ?? 1) * 100 } })); }
+    for (const a of boardAudio(p, it)) { const A = p.lib.items[a.asset]; if (!A) continue; clips.push(newClip('audio', { id: 'a' + a.id, tr: 'as', asset: a.asset, start: at + Math.round((a.at || 0) * R.fps), dur: Math.max(1, Math.min(F(A.dur - (a.in || 0)), a.stop ? dur - Math.round((a.at || 0) * R.fps) : 1e9)), in: a.in || 0, props: { vol: (a.vol ?? 1) * 100 } })); }
     starts.push({ id: it.id, start: at, dur }); at += dur;
   });
   if (R.music && p.lib.items[R.music] && at) { const L = F(p.lib.items[R.music].dur); for (let t = 0; t < at; t += L) clips.push(newClip('audio', { id: 'm' + t, tr: 'am', asset: R.music, start: t, dur: Math.min(L, at - t), props: { vol: R.musicVol * 100 } })); }

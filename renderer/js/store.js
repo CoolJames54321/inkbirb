@@ -2,13 +2,13 @@ import { produce, setAutoFreeze } from '../vendor/immer.mjs';
 import { uid } from './util.js';
 setAutoFreeze(false);
 
-export const FOLDERS = [['f-drawing', 'Drawings', 'drawing'], ['f-scene', 'Scenes', 'scene'], ['f-audio', 'Audio', 'audio'], ['f-image', 'Images', 'image'], ['f-video', 'Videos', 'video']];
+export const FOLDERS = [['f-drawing', 'Drawings', 'drawing'], ['f-scene', 'Scenes', 'scene'], ['f-audio', 'Audio', 'audio'], ['f-mix', 'Audio Clips', 'mix'], ['f-image', 'Images', 'image'], ['f-video', 'Videos', 'video']];
 export const PALETTE = ['#000000', '#3d3a3f', '#7d7a80', '#c4c1c6', '#ffffff', '#5b2a1d', '#a3542f', '#e08e55', '#f5c79b', '#fbe6cf', '#8c1c2b', '#d8323c', '#f2726b', '#f7a531', '#ffd84a', '#1f5b3a', '#3f9b4b', '#97cf5a', '#1b3a73', '#2f77c9', '#74bdf0', '#4b2a75', '#8b55c4', '#e58ac0'];
 export function blankProject() {
   return {
-    v: 1, scenes: {}, drawings: {}, activeScene: null,
+    v: 1, scenes: {}, drawings: {}, mixes: {}, activeMix: null, activeScene: null,
     lib: { folders: FOLDERS.map(([id, name, auto]) => ({ id, name, parent: null, auto })), items: {} },
-    board: { items: [] },
+    board: { items: [], flow: 1 },
     reel: { w: 1920, h: 1080, fps: 24, def: 2, captions: true, notes: false, bg: '#ffffff', music: null, musicVol: .6 },
     video: {
       w: 1920, h: 1080, fps: 24, bg: '#000000',
@@ -39,7 +39,7 @@ export const endMerge = () => { const t = past[past.length - 1]; if (t) t.merge 
 export function quiet(fn) { S.p = produce(S.p, d => { fn(d); }); emit('edit'); }
 export function undo() { const e = past.pop(); if (!e) return null; future.push({ ...e, p: S.p }); swap(e.p); return e; }
 export function redo() { const e = future.pop(); if (!e) return null; past.push({ ...e, p: S.p, merge: null }); swap(e.p); return e; }
-function swap(p) { const a = S.p.activeScene; S.p = p.scenes[a] && p.activeScene !== a ? { ...p, activeScene: a } : p; S.rev++; emit('history'); }
+function swap(p) { const a = S.p.activeScene, m = S.p.activeMix; if (p.scenes[a] && p.activeScene !== a) p = { ...p, activeScene: a }; if (p.mixes[m] && p.activeMix !== m) p = { ...p, activeMix: m }; S.p = p; S.rev++; emit('history'); }
 export const canUndo = () => past.length > 0, canRedo = () => future.length > 0;
 export function load(p, { path = null, name = 'Untitled', dirty = false } = {}) {
   S.p = p; past = []; future = []; S.rev++; S.savedRev = dirty ? -1 : S.rev; S.path = path; S.name = name; emit('load');

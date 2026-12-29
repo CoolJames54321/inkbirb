@@ -1,4 +1,4 @@
 // Checks that every import has a matching export and flags undefined identifiers in simple cases.
 const fs=require('fs'),path=require('path'),d=path.join(__dirname,'../renderer/js');const ex={};
 for(const f of fs.readdirSync(d)){const s=fs.readFileSync(path.join(d,f),'utf8');ex[f]=new Set([...s.matchAll(/export (?:async )?(?:const|let|function|class) (\w+)/g)].map(m=>m[1]));for(const m of s.matchAll(/export (?:const|let) ([^;=]+=[^;]*);/g))for(const n of m[1].matchAll(/(?:^|, )(\w+) =/g))ex[f].add(n[1]);for(const m of s.matchAll(/export \{([^}]+)\}/g))m[1].split(',').forEach(x=>ex[f].add(x.trim()))}
-let bad=0;for(const f in ex){const s=fs.readFileSync(path.join(d,f),'utf8');for(const m of s.matchAll(/import \{([^}]+)\} from '\.\/(.+?)'/g))for(const n of m[1].split(',').map(x=>x.trim()))if(!ex[m[2]].has(n)){console.log(f,'imports',n,'from',m[2]);bad=1}}process.exit(bad);
+let bad=0;for(const f in ex){const s=fs.readFileSync(path.join(d,f),'utf8');for(const m of s.matchAll(/import \{([^}]+)\} from '\.\/(.+?)'/g))for(const n of m[1].split(',').map(x=>x.trim().split(' as ')[0]))if(!ex[m[2]].has(n)){console.log(f,'imports',n,'from',m[2]);bad=1}}process.exit(bad);

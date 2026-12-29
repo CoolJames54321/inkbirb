@@ -56,10 +56,10 @@ export function videoFrame(id, i, preload = 0) {
 }
 
 export function audioBuffer(id) {
-  if (audio.has(id)) return audio.get(id).buf;
   const it = S.p.lib.items[id]; const f = it && (it.type === 'video' ? it.audio : it.file);
+  if (audio.get(id)?.f === f) return audio.get(id).buf; // a re-exported sound keeps its id but gets a new file
   if (!f) return null;
-  const e = { buf: null, peaks: null }; audio.set(id, e);
+  const e = { f, buf: null, peaks: null }; audio.set(id, e);
   track(fetch(mediaUrl(f)).then(r => r.arrayBuffer()).then(b => actx().decodeAudioData(b)).then(b => { e.buf = b; e.peaks = peaksOf(b); }));
   return null;
 }
