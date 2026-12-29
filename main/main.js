@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, session: webSession, Menu, nativeTheme } = require('electron');
 const path = require('path'), fs = require('fs'), fsp = fs.promises, crypto = require('crypto');
 const { Readable } = require('stream');
 const { saveProject, openProject } = require('./project-file');
@@ -72,7 +72,7 @@ app.on('second-instance', (_e, argv) => {
   win.focus();
   const f = argFile(argv); if (f) win.webContents.send('open-file', f);
 });
-app.whenReady().then(() => { nativeTheme.themeSource = 'light'; Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true }); createWindow(); });
+app.whenReady().then(() => { nativeTheme.themeSource = 'light'; webSession.defaultSession.setPermissionRequestHandler((_wc, kind, reply, d) => reply(kind === 'media' ? !(d.mediaTypes || []).includes('video') : ['fullscreen', 'clipboard-sanitized-write'].includes(kind))); Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true }); createWindow(); });
 app.on('window-all-closed', () => app.quit());
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e.message || String(e) }; } });
@@ -138,6 +138,7 @@ handle('import-dialog', async kind => {
   const r = await dialog.showOpenDialog(win, { title: 'Import files', filters: f, properties: ['openFile', 'multiSelections'] });
   return r.canceled ? [] : r.filePaths;
 });
+handle('record-save', async (buf, dur) => { const id = 'm' + crypto.randomBytes(6).toString('hex'), file = id + '.wav'; await fsp.writeFile(path.join(session, 'media', file), Buffer.from(buf)); return { id, type: 'audio', name: 'Recording', file, dur }; });
 handle('import', async file => {
   const ext = path.extname(file).slice(1).toLowerCase(), name = path.basename(file, path.extname(file));
   const id = 'm' + crypto.randomBytes(6).toString('hex'), dst = e => path.join(session, 'media', `${id}.${e}`);

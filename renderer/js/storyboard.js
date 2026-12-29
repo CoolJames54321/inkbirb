@@ -13,7 +13,7 @@ import { openPlayer } from './player.js';
 import { exportDialog } from './exporter.js';
 
 const NOTE = ['#f7e08a', '#f6b8a6', '#b9dcf0', '#c5e2ad', '#d9c6ec', '#e6e4df'];
-const MAKE = [['panel', 'image', 'Drawing panel'], ['note', 'sticky-note', 'Note'], ['text', 'type', 'Text'], ['check', 'list-checks', 'Checklist'], ['section', 'frame', 'Section'], ['palette', 'palette', 'Color palette'], ['image', 'image-plus', 'Image file'], ['audio', 'audio-lines', 'Audio file'], ['video', 'film', 'Video file'], ['arrow', 'move-up-right', 'Arrow']];
+const MAKE = [['panel', 'image', 'Drawing panel'], ['note', 'sticky-note', 'Note'], ['text', 'type', 'Text'], ['check', 'list-checks', 'Checklist'], ['section', 'frame', 'Section'], ['palette', 'palette', 'Color palette'], ['image', 'image-plus', 'Image file'], ['audio', 'audio-lines', 'Audio file'], ['record', 'mic', 'Record audio'], ['video', 'film', 'Video file'], ['arrow', 'move-up-right', 'Arrow']];
 const REEL = ['panel', 'image', 'scene', 'video'];
 const view = { x: 80, y: 60, z: 1 }; let sel = new Set(), connect = false, clip = null;
 const byId = id => S.p.board.items.find(i => i.id === id), find = (d, id) => d.board.items.find(i => i.id === id);
@@ -23,6 +23,7 @@ const els = new Map(); let world, svg, port, side, strip, root, editor = null;
 
 async function make(kind, x, y) {
   if (kind === 'arrow') { connect = !connect; paintLeft(); toast(connect ? 'Drag from one item to another to connect them.' : 'Arrow tool off'); return; }
+  if (kind === 'record') return nav.record('board');
   if (['image', 'audio', 'video'].includes(kind)) return place(await importDialog(kind), x, y);
   const id = uid('b'), base = { id, type: kind, x: Math.round(x), y: Math.round(y) }; commit('Add ' + kind, d => {
     if (kind === 'panel') { const n = Object.keys(d.drawings).length + 1; Object.assign(base, { asset: newDrawing(d, 'Panel ' + n), w: 320, inReel: true, order: nextOrder(d), caption: '', audio: [] }); }
@@ -132,7 +133,7 @@ function paintSide() {
         const cap = h('textarea.in', { rows: 2, placeholder: 'Dialogue or caption', 'aria-label': 'Caption' }); cap.value = it.caption || ''; cap.oninput = () => edit(it.id, 'Caption', { caption: cap.value }, 1); cap.onblur = endMerge; cap.onkeydown = e => e.stopPropagation(); const nt = h('textarea.in', { rows: 2, placeholder: 'Action, camera or production notes', 'aria-label': 'Notes' }); nt.value = it.notes || ''; nt.oninput = () => edit(it.id, 'Board notes', { notes: nt.value }, 1); nt.onblur = endMerge; nt.onkeydown = e => e.stopPropagation();
         put(b, num({ label: 'Time on screen', value: it.dur || S.p.reel.def, min: .1, max: 60, step: .1, curve: 2, unit: 's', on: v => edit(it.id, 'Board time', { dur: v }, 1), end: endMerge }), row('Transition in', select(TRANSITIONS, it.trans || 'none', v => edit(it.id, 'Transition', { trans: v }))), it.trans && it.trans !== 'none' ? num({ label: 'Transition time', value: it.transD ?? .5, min: .1, max: 5, step: .1, unit: 's', on: v => edit(it.id, 'Transition time', { transD: v }, 1), end: endMerge }) : '', row('Camera move', select(MOVES, it.move || 'none', v => edit(it.id, 'Camera move', { move: v }))), it.move && it.move !== 'none' ? num({ label: 'Move amount', value: it.moveAmt ?? 15, min: 1, max: 100, unit: '%', on: v => edit(it.id, 'Move amount', { moveAmt: v }, 1), end: endMerge }) : '', cap, nt, h('h4', null, 'Audio on this board'));
         for (const a of it.audio || []) { const A = S.p.lib.items[a.asset], ea = (o, m) => commit('Board audio', d => { Object.assign(find(d, it.id).audio.find(x => x.id === a.id), o); }, m ? { merge: a.id + Object.keys(o)[0] } : {}); put(b, h('div.acard', null, h('div.ac-h', null, audioChip(a), h('span.mono', null, fmtTime(A?.dur)), btn('trash-2', 'Remove from this board', () => commit('Remove audio', d => { const o = find(d, it.id); o.audio = o.audio.filter(x => x.id !== a.id); }))), num({ label: 'Starts after', value: a.at || 0, min: 0, max: 30, step: .1, curve: 2, unit: 's', on: v => ea({ at: v }, 1), end: endMerge }), num({ label: 'Volume', value: (a.vol ?? 1) * 100, min: 0, max: 200, unit: '%', on: v => ea({ vol: v / 100 }, 1), end: endMerge }), check('Stop when the board ends', a.stop, v => ea({ stop: v })), h('button.tb', { onclick: () => edit(it.id, 'Match board time to audio', { dur: round((a.at || 0) + (A?.dur || 1), 1) }) }, 'Match board time to this audio'))); }
-        if (!(it.audio || []).length) put(b, h('p.hint', null, 'Drag an audio clip from the library onto this board to connect it.'));
+        if (!(it.audio || []).length) put(b, h('p.hint', null, 'Drag an audio clip from the library onto this board to connect it.')); put(b, h('button.tb', { onclick: () => nav.record('panel') }, icon('mic', 16), 'Record for this board'));
       }
     }
   }
@@ -175,7 +176,7 @@ export function openEditor(drawId, panelId) {
   const el = h('div.editor', { role: 'dialog', 'aria-label': 'Draw' }, h('div.ed-h', null, nv, nm, h('span.sp'), check('Show previous panel', false, v => { ghost = v; P.redraw(); }), btn('settings-2', 'Drawing size and background', () => { const o = { w: D().w, h: D().h, bg: D().bg }; dialog('Drawing settings', b => { put(b, row('Width', num({ value: o.w, min: 16, max: 4096, unit: 'px', slider: false, on: v => o.w = v })), row('Height', num({ value: o.h, min: 16, max: 4096, unit: 'px', slider: false, on: v => o.h = v })), row('Background', colorField(o.bg, v => o.bg = v))); return () => o; }).then(v => { if (v) { commit('Drawing settings', d => { Object.assign(d.drawings[drawId], v); }); P.fit(); } }); }), h('button.tb.pri', { onclick: () => closeEditor() }, 'Done')), h('div.ed-b', null, P.el));
   root.append(el); let last = D(); const off = on(why => { if (!D()) return closeEditor(); if (D() !== last || why === 'media' || why === 'history') { last = D(); if (why === 'history') P.resync(true); head(); P.redraw(); } });
   el.ondragover = e => { if (acceptsDrop(e)) { e.preventDefault(); e.stopPropagation(); } }; el.ondrop = async e => { e.preventDefault(); e.stopPropagation(); dropPictures(P, await droppedItems(e), [D().w, D().h]); };
-  editor = { P, off, el, id: drawId, go }; nav.relayout?.(); P.over.focus();
+  editor = { P, off, el, id: drawId, panelId, go }; nav.relayout?.(); P.over.focus();
 }
 const reelNorm = d => d.board.items.filter(i => i.inReel).sort((a, b) => a.order - b.order).forEach((i, k) => { i.order = k + 1; });
 /** Place library images or drawings into the drawing that is open. */
@@ -184,6 +185,8 @@ export function closeEditor(keep) { if (editor) { editor.off(); editor.P.destroy
 export const boardPainter = () => editor?.P;
 
 // ---------- tab
+export const boardRec = () => { const open = editor?.panelId, it = byId(open) || (sel.size === 1 ? byId([...sel][0]) : null), pic = it && REEL.includes(it.type) ? it : null, name = pic && (S.p.drawings[pic.asset]?.name || S.p.scenes[pic.asset]?.name || S.p.lib.items[pic.asset]?.name), c = toMid(); return { playable: false, places: [...(pic ? [['panel', `Attach to “${name}”`]] : []), ['board', 'Add to the board'], ['lib', 'Library only']], put: (p, id) => p === 'panel' ? byId(pic.id) && attachAudio(pic.id, [id]) : place([id], ...c) }; };
+const toMid = () => { const r = port.getBoundingClientRect(); return [(r.width / 2 - view.x) / view.z - 140, (r.height / 2 - view.y) / view.z - 30]; };
 export const boardZoom = { get: () => view.z, set: z => zoom(z / view.z), fit: () => fitAll() }, boardActions = { play: () => playReel(), settings: () => reelSettings(), send: () => sendToVideo() };
 let guides, left; const paintLeft = () => left.replaceChildren(...MAKE.map(([k, ic, l]) => { const b = h('button.mk' + (k === 'arrow' && connect ? '.on' : ''), { draggable: k !== 'arrow', title: k === 'arrow' ? 'Connect two items with an arrow' : 'Drag onto the board, or click to add', onclick: () => { const r = port.getBoundingClientRect(); make(k, (r.width / 2 - view.x) / view.z - 140 + S.p.board.items.length % 9 * 26, (r.height / 2 - view.y) / view.z - 100 + S.p.board.items.length % 9 * 26); } }, icon(ic, 20), h('span', null, l)); b.ondragstart = e => { setDnd({ make: k }); e.dataTransfer.setData('text/plain', l); }; b.ondragend = () => setDnd(null); return b; }));
 export function storyboardTab() {

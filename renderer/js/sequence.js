@@ -152,7 +152,7 @@ export class Player {
   begin(f) { const ctx = actx(); this.f0 = f; this.t0 = ctx.currentTime + .06; this.kill(); const fps = this.o.fps(); this.nodes = this.speed === 1 ? schedule(ctx, this.o.audio(), f / fps, this.t0) : []; }
   tick = () => {
     if (!this.on) return; const [a, b] = this.o.range(), f = this.f0 + Math.max(0, Math.floor((actx().currentTime - this.t0) * this.o.fps() * this.speed + 1e-6));
-    if (f >= b) { if (this.o.loop()) { this.begin(a); this.o.frame(a); } else { this.halt(); this.o.frame(b - 1); this.o.stop?.(b - 1); return; } } else if (f !== this.last) { this.last = f; this.o.frame(f); }
+    if (f >= b) { if (this.o.loop() && !this.once) { this.begin(a); this.o.frame(a); } else { this.halt(); this.o.frame(b - 1); this.o.stop?.(b - 1); return; } } else if (f !== this.last) { this.last = f; this.o.frame(f); }
     this.raf = requestAnimationFrame(this.tick);
   };
   kill() { for (const n of this.nodes || []) try { n.stop(); } catch { } this.nodes = []; }

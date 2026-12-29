@@ -4,12 +4,13 @@ import { Painter, toolbar, optionsBar, toolHint } from './painter.js';
 import { colorBox, colorInspector, colorPalette, tools, setTools } from './color.js';
 import { dock, dockList, setLayouts, showLayout, setOpen, resetDocks } from './docks.js';
 import { nav, importPaths, libraryPanel, importDialog, dnd, droppedItems, acceptsDrop, stopPreview } from './library.js';
-import { storyboardTab, openEditor, closeEditor, boardZoom, boardActions } from './storyboard.js';
-import { animationTab, enter, animState, animActions } from './animation.js';
-import { videoTab, videoActions } from './video.js';
+import { storyboardTab, openEditor, closeEditor, boardZoom, boardActions, boardRec } from './storyboard.js';
+import { animationTab, enter, animState, animActions, animRec } from './animation.js';
+import { videoTab, videoActions, videoRec } from './video.js';
 import { createScene } from './scene.js';
 import { exportDialog, exportSeq, exporting } from './exporter.js';
 import { reelSeq, sceneSeq } from './sequence.js';
+import { openRecorder, recorderOpen, recorderKey } from './recorder.js';
 import { resetMedia } from './media.js';
 import { resetRaster } from './raster.js';
 
@@ -20,7 +21,7 @@ function showTab(id) {
   if (S.tab !== id) tabs[S.tab]?.hide?.(); document.querySelector('.pop')?.remove(); closeMenu(); stopPreview(); S.tab = id; const t = tabs[id]; $('center').replaceChildren(t.center); $('bottom').replaceChildren(t.bottom); document.body.dataset.tab = id;
   $('tabs').replaceChildren(...TABS.map(([k, l, ic]) => h('button.tab' + (k === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(k === id), onpointerdown: () => showTab(k), onkeydown: e => { if (e.key === 'Enter') showTab(k); }, title: `${l} (Ctrl+${TABS.findIndex(x => x[0] === k) + 1})` }, icon(ic, 18), l))); relayout(); t.show();
 }
-nav.tab = showTab; nav.relayout = relayout; nav.refreshOpts = () => opts?.refresh(); let opts;
+nav.tab = showTab; nav.record = want => openRecorder(() => S.tab === 'anim' ? animRec() : S.tab === 'video' ? videoRec() : boardRec(), want); nav.relayout = relayout; nav.refreshOpts = () => opts?.refresh(); let opts;
 nav.openScene = id => { quiet(d => { d.activeScene = id; }); showTab('anim'); enter(id); }; nav.openDrawing = id => { showTab('board'); openEditor(id, S.p.board.items.find(i => i.asset === id)?.id); };
 const hint = () => painter() ? toolHint() : S.tab === 'board' ? setHint('Drag items from the left onto the board. Double-click a drawing panel to draw in it. Scroll to zoom, hold Space to pan.', 'mouse-pointer-2') : setHint('Drag clips from the library onto the timeline. Drag clip edges to trim. S splits, Alt+drag copies.', 'mouse-pointer-2');
 
@@ -60,12 +61,12 @@ async function newProject() { if (!await okToLeave()) return; await N.newSession
 let closing = false; async function close() { if (closing) return; closing = true; if (exporting) { toast('Cancel the export before closing.'); closing = false; return; } if (await okToLeave()) await N.close(); closing = false; }
 const doUndo = f => { const e = f(); if (e) { if (e.tab !== S.tab && tabs[e.tab]) showTab(e.tab); } };
 let tbSig; function title() { document.title = `${S.name}${dirty() ? '*' : ''} - Inkreel`; const sv = $('saved'); sv.classList.toggle('dirty', dirty()); sv.title = dirty() ? 'There are unsaved changes. Click to save.' : S.path ? 'All changes are saved in ' + S.path : 'Nothing to save yet.'; const g = [canUndo(), canRedo(), S.tab, !!painter()].join(); if (g !== tbSig) { tbSig = g; toolbarDraw(); } }
-const SHORT = [['Everywhere', [['Ctrl+1, 2, 3', 'Switch tabs'], ['Ctrl+S', 'Save'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['Space', 'Play, or hold and drag to pan the canvas'], ['Scroll', 'Zoom the canvas or board'], ['Ctrl+scroll', 'Zoom a timeline']]], ['Drawing', [['P, B, E', 'Pixel pen, fade brush, eraser'], ['G, I, V', 'Fill, color picker, select and transform'], ['L, R, O', 'Line, rectangle, ellipse'], ['[ and ]', 'Smaller or larger brush'], ['X', 'Swap colors'], ['Alt+click', 'Pick a color with any drawing tool'], ['Shift', 'Straight strokes, equal sides, keep proportions, snap rotation'], ['Ctrl+G / Ctrl+Shift+G', 'Group / ungroup strokes'], ['M', 'Mirror the view']]], ['Animation', [['Left, Right', 'Previous or next frame'], ['F7 / F6', 'New blank drawing / duplicate drawing'], ['F5 / Shift+F5', 'Hold longer / shorter'], ['Drag in the timeline', 'Select several frames'], ['Drag selected frames', 'Move them. Alt copies'], ['N', 'Onion skin on or off'], ['Up, Down', 'Change layer']]], ['Video', [['S', 'Split at playhead'], ['C / V', 'Cut tool / select tool'], ['M', 'Marker'], ['Shift+Del', 'Delete and close the gap'], ['Alt+drag', 'Copy a clip']]]];
+const SHORT = [['Everywhere', [['Ctrl+1, 2, 3', 'Switch tabs'], ['Ctrl+S', 'Save'], ['Ctrl+R', 'Open the recorder, then start and stop'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['Space', 'Play, or hold and drag to pan the canvas'], ['Scroll', 'Zoom the canvas or board'], ['Ctrl+scroll', 'Zoom a timeline']]], ['Drawing', [['P, B, E', 'Pixel pen, fade brush, eraser'], ['G, I, V', 'Fill, color picker, select and transform'], ['L, R, O', 'Line, rectangle, ellipse'], ['[ and ]', 'Smaller or larger brush'], ['X', 'Swap colors'], ['Alt+click', 'Pick a color with any drawing tool'], ['Shift', 'Straight strokes, equal sides, keep proportions, snap rotation'], ['Ctrl+G / Ctrl+Shift+G', 'Group / ungroup strokes'], ['M', 'Mirror the view']]], ['Animation', [['Left, Right', 'Previous or next frame'], ['F7 / F6', 'New blank drawing / duplicate drawing'], ['F5 / Shift+F5', 'Hold longer / shorter'], ['Drag in the timeline', 'Select several frames'], ['Drag selected frames', 'Move them. Alt copies'], ['N', 'Onion skin on or off'], ['Up, Down', 'Change layer']]], ['Video', [['S', 'Split at playhead'], ['C / V', 'Cut tool / select tool'], ['M', 'Marker'], ['Shift+Del', 'Delete and close the gap'], ['Alt+drag', 'Copy a clip']]]];
 const shortcuts = () => dialog('Keyboard shortcuts', b => put(b, h('div.keys', null, SHORT.map(([n, l]) => h('section', null, h('h4', null, n), l.map(([k, d]) => h('div', null, h('kbd', null, k), h('span', null, d)))))) ), { width: 720, ok: '', cancel: 'Close' });
 
 window.addEventListener('keydown', e => {
   if (e.defaultPrevented) return; const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(); if (modalOpen()) return;
-  if (c && ['s', 'o', 'n', 'i', 'e'].includes(k)) { e.preventDefault(); if (k === 's') save(e.shiftKey); if (k === 'o') openFile(); if (k === 'n') newProject(); if (k === 'i') importDialog(); if (k === 'e') exportDialog(S.tab === 'anim' ? 'scene' : S.tab === 'board' ? 'board' : 'video'); return; } if (k === 'f1') { e.preventDefault(); return shortcuts(); } if (c && ['1', '2', '3'].includes(k) && !e.altKey && !e.shiftKey) { e.preventDefault(); return showTab(TABS[k - 1][0]); }
+  if (c && ['s', 'o', 'n', 'i', 'e'].includes(k)) { e.preventDefault(); if (k === 's') save(e.shiftKey); if (k === 'o') openFile(); if (k === 'n') newProject(); if (k === 'i') importDialog(); if (k === 'e') exportDialog(S.tab === 'anim' ? 'scene' : S.tab === 'board' ? 'board' : 'video'); return; } if (c && k === 'r') { e.preventDefault(); return recorderOpen() ? recorderKey() : nav.record(); } if (k === 'f1') { e.preventDefault(); return shortcuts(); } if (c && ['1', '2', '3'].includes(k) && !e.altKey && !e.shiftKey) { e.preventDefault(); return showTab(TABS[k - 1][0]); }
   if (typing()) return; if (c && e.shiftKey && e.code === 'Digit1') { e.preventDefault(); return CMD.z100(); } if (c && k === 'z') { e.preventDefault(); return doUndo(e.shiftKey ? redo : undo); } if (c && k === 'y') { e.preventDefault(); return doUndo(redo); } if (k === 'enter' && document.activeElement?.tagName === 'BUTTON') return; if (tabs[S.tab]?.key(e)) { e.preventDefault(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); }
 });
 window.addEventListener('keyup', e => tabs[S.tab]?.keyup?.(e));
