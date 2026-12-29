@@ -18,18 +18,20 @@ async function loadBitmap(url) {
   const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c;
 }
+/** Files of a shared project that are still on their way from someone else's computer. */
+export const waiting = new Set();
 export function image(id) {
   if (images.has(id)) return images.get(id);
-  const it = S.p.lib.items[id]; if (!it || failed.has(id)) return null;
+  const it = S.p.lib.items[id]; if (!it || failed.has(id) || waiting.has(it.file)) return null;
   images.set(id, null);
   track(loadBitmap(mediaUrl(it.file)).then(b => images.set(id, b), e => { images.delete(id); failed.add(id); throw e; }));
   return null;
 }
-export async function imageSize(id) { image(id); while (images.has(id) && !images.get(id)) await settle(); return images.get(id) || { width: 100, height: 100 }; }
+export async function imageSize(id) { image(id); while (images.has(id) && !images.get(id) && !waiting.has(S.p.lib.items[id]?.file)) await settle(); return images.get(id) || { width: 100, height: 100 }; }
 
 export function ensureFrames(id) {
   if (frameCounts.has(id)) return frameCounts.get(id);
-  const it = S.p.lib.items[id]; if (!it) return 0;
+  const it = S.p.lib.items[id]; if (!it || waiting.has(it.file)) return 0;
   frameCounts.set(id, 0);
   const p = window.native.frames(id, it.file, it.dur, it.fps, it.name).then(r => { frameCounts.set(id, r.count); return r.count; }, e => { frameCounts.set(id, -1); throw e; });
   track(p); return 0;
@@ -58,7 +60,7 @@ export function videoFrame(id, i, preload = 0) {
 export function audioBuffer(id) {
   const it = S.p.lib.items[id]; const f = it && (it.type === 'video' ? it.audio : it.file);
   if (audio.get(id)?.f === f) return audio.get(id).buf; // a re-exported sound keeps its id but gets a new file
-  if (!f) return null;
+  if (!f || waiting.has(f)) return null;
   const e = { f, buf: null, peaks: null }; audio.set(id, e);
   track(fetch(mediaUrl(f)).then(r => r.arrayBuffer()).then(b => actx().decodeAudioData(b)).then(b => { e.buf = b; e.peaks = peaksOf(b); }));
   return null;
@@ -83,7 +85,7 @@ export function drawWave(ctx, id, x, y, w, h, t0, spp, color) { // spp = seconds
 
 /** Video element for a timeline clip, positioned at time t. */
 export function videoAt(key, id, t, { playing, rate = 1 }) {
-  const it = S.p.lib.items[id]; if (!it) return null;
+  const it = S.p.lib.items[id]; if (!it || waiting.has(it.file)) return null;
   let v = videos.get(key);
   if (!v || v.id !== id) {
     const el = document.createElement('video'); el.muted = true; el.preload = 'auto'; el.playsInline = true; el.src = mediaUrl(it.file);

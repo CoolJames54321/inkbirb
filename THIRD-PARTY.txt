@@ -3,3 +3,8 @@ Electron (MIT) https://www.electronjs.org
 FFmpeg 6.1.1 essentials build, run as a separate program (GPL v3) https://ffmpeg.org - source: https://github.com/FFmpeg/FFmpeg/tree/n6.1.1
 Lucide icons (ISC) https://lucide.dev
 Immer (MIT), yazl (MIT), yauzl (MIT)
+
+Firebase JavaScript SDK
+Copyright Google LLC. Licensed under the Apache License, Version 2.0.
+https://github.com/firebase/firebase-js-sdk/blob/main/LICENSE
+http://www.apache.org/licenses/LICENSE-2.0

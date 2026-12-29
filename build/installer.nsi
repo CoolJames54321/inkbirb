@@ -36,7 +36,7 @@ Section
   WriteRegStr HKCU "Software\Classes\Inkreel.Project\DefaultIcon" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "Software\Classes\Inkreel.Project\shell\open\command" "" '"$INSTDIR\Inkreel.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Inkreel"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.3.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.3.1"
   WriteRegStr HKCU "${UN}" "Publisher" "Inkreel"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall Inkreel.exe"'

@@ -1,5 +1,6 @@
 import { produce, setAutoFreeze } from '../vendor/immer.mjs';
 import { uid } from './util.js';
+import { diff, apply, tidy } from './sync.js';
 setAutoFreeze(false);
 
 export const FOLDERS = [['f-drawing', 'Drawings', 'drawing'], ['f-scene', 'Scenes', 'scene'], ['f-audio', 'Audio', 'audio'], ['f-mix', 'Audio Clips', 'mix'], ['f-image', 'Images', 'image'], ['f-video', 'Videos', 'video']];
@@ -19,33 +20,41 @@ export function blankProject() {
   };
 }
 const subs = new Set();
-export const S = { p: blankProject(), rev: 0, savedRev: 0, path: null, name: 'Untitled', tab: 'board', settings: {} };
+export const S = { p: blankProject(), rev: 0, savedRev: 0, path: null, name: 'Untitled', tab: 'board', settings: {}, view: false, guest: false }; // view: shared with view-only access. guest: someone else's project
 let past = [], future = [];
 const emit = why => { for (const f of [...subs]) f(why); };
 export const on = f => { subs.add(f); return () => subs.delete(f); };
 
 /** Apply an undoable edit. Edits sharing a `merge` key collapse into one undo step. */
+export let denied = () => { }; export const onDenied = f => { denied = f; };
 export function commit(label, fn, { merge = null } = {}) {
+  if (S.view) { denied(); return false; }
   const next = produce(S.p, d => { fn(d); });
   if (next === S.p) return false;
   const top = past[past.length - 1];
-  if (merge && top && top.merge === merge && !future.length) { /* keep the earlier snapshot */ }
-  else { past.push({ p: S.p, label, merge, tab: S.tab }); if (past.length > 250) past.shift(); }
+  // Each step remembers its own before and after, so undo leaves other people's changes alone.
+  if (merge && top && top.merge === merge && !future.length) { const l = top.steps[top.steps.length - 1]; if (l[1] === S.p) l[1] = next; else top.steps.push([S.p, next]); }
+  else { past.push({ steps: [[S.p, next]], label, merge, tab: S.tab }); if (past.length > 250) past.shift(); }
   future = []; S.p = next; S.rev++; emit('edit');
   return true;
 }
 export const endMerge = () => { const t = past[past.length - 1]; if (t) t.merge = null; };
 /** Change saved with the project but not part of undo (view state, current scene). */
 export function quiet(fn) { S.p = produce(S.p, d => { fn(d); }); emit('edit'); }
-export function undo() { const e = past.pop(); if (!e) return null; future.push({ ...e, p: S.p }); swap(e.p); return e; }
-export function redo() { const e = future.pop(); if (!e) return null; past.push({ ...e, p: S.p, merge: null }); swap(e.p); return e; }
-function swap(p) { const a = S.p.activeScene, m = S.p.activeMix; if (p.scenes[a] && p.activeScene !== a) p = { ...p, activeScene: a }; if (p.mixes[m] && p.activeMix !== m) p = { ...p, activeMix: m }; S.p = p; S.rev++; emit('history'); }
+const travel = (e, back) => { let p = S.p; for (const [a, b] of back ? [...e.steps].reverse() : e.steps) { const from = back ? b : a, to = back ? a : b; p = p === from ? to : tidy(apply(p, diff(from, to))); } swap(p, back ? e.steps[0][0] : e.steps[e.steps.length - 1][1]); };
+export function undo() { if (S.view) return null; const e = past.pop(); if (!e) return null; future.push(e); travel(e, true); return e; }
+export function redo() { if (S.view) return null; const e = future.pop(); if (!e) return null; e.merge = null; past.push(e); travel(e, false); return e; }
+/** Keep whatever this person has open, if it still exists. */
+const settle = (p, hint = p) => { for (const [k, all] of [['activeScene', 'scenes'], ['activeMix', 'mixes']]) { const v = [S.p[k], p[k], hint[k], Object.keys(p[all])[0]].find(x => x && p[all][x]) || null; if (p[k] !== v) p = { ...p, [k]: v }; } return p; };
+function swap(p, hint) { S.p = settle(p, hint); S.rev++; emit('history'); }
+/** Changes made by other people. They are not part of this person's undo list. */
+export function receive(p) { S.p = settle(p); S.rev++; emit('edit'); }
 export const canUndo = () => past.length > 0, canRedo = () => future.length > 0;
 export function load(p, { path = null, name = 'Untitled', dirty = false } = {}) {
-  S.p = p; past = []; future = []; S.rev++; S.savedRev = dirty ? -1 : S.rev; S.path = path; S.name = name; emit('load');
+  S.view = S.guest = false; S.p = p; past = []; future = []; S.rev++; S.savedRev = dirty ? -1 : S.rev; S.path = path; S.name = name; emit('load');
 }
 export const refresh = why => emit(why);
-export const dirty = () => S.rev !== S.savedRev;
+export const dirty = () => !S.guest && S.rev !== S.savedRev;
 
 export const folderFor = (d, type) => (d.lib.folders.find(f => f.auto === type) || {}).id || null;
 export function addItem(d, item, folder) { d.lib.items[item.id] = { folder: folder ?? folderFor(d, item.type), added: Date.now(), ...item }; }

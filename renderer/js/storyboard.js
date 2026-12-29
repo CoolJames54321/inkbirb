@@ -6,7 +6,8 @@ import { Painter } from './painter.js';
 import { colorField, tools } from './color.js';
 import { dock, getDock } from './docks.js';
 import { cell } from './raster.js';
-import { mediaUrl, imageSize, peaks, drawWave } from './media.js';
+import { mediaUrl, imageSize, peaks, drawWave, waiting } from './media.js';
+import { live as peers } from './live.js';
 import { createScene, newLayer } from './scene.js';
 import { reelSeq, TRANSITIONS, MOVES, newClip, TEXT } from './sequence.js';
 import { openPlayer } from './player.js';
@@ -18,7 +19,7 @@ const MAKE = [['panel', 'image', 'Drawing panel'], ['note', 'sticky-note', 'Note
 const view = { x: 80, y: 60, z: 1 }; let sel = new Set(), connect = false, clip = null;
 const byId = id => S.p.board.items.find(i => i.id === id), find = (d, id) => d.board.items.find(i => i.id === id);
 const reelItems = () => flowOrder(S.p.board).list;
-const live = new Map(), itemH = i => i.h || els.get(i.id)?.el.offsetHeight || 100; // live: positions while something is being dragged
+const theirs = new Map(), live = new Map(), itemH = i => i.h || els.get(i.id)?.el.offsetHeight || 100; // live: positions while something is being dragged
 const els = new Map(); let world, svg, port, side, strip, root, editor = null;
 
 async function make(kind, x, y) {
@@ -41,7 +42,7 @@ export function attachAudio(panelId, assets) { commit('Attach audio', d => { con
 const text = (it, key, props, tag = 'textarea') => { const t = h(tag, { ...props, value: it[key] || '', spellcheck: 'false' }); t.value = it[key] || ''; t.oninput = () => commit('Edit text', d => { find(d, it.id)[key] = t.value; }, { merge: it.id + key }); t.onblur = endMerge; t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') t.blur(); }; return t; };
 const badge = it => { const n = reelItems().filter(i => !i.skip).findIndex(i => i.id === it.id); return n >= 0 || it.type === 'panel' ? h('b.no', { title: n >= 0 ? `Plays at position ${n + 1}` : it.skip ? 'Skipped in the preview' : 'Not in the preview. Connect it with an arrow.' }, n >= 0 ? n + 1 : '–') : null; };
 function body(it) {
-  const a = S.p.lib.items[it.asset];
+  const a = S.p.lib.items[it.asset]; if (a && ['image', 'video'].includes(it.type) && waiting.has(a.file)) return [badge(it), h('p.empty', null, 'Getting this file...')];
   switch (it.type) {
     case 'panel': { const d = S.p.drawings[it.asset]; if (!d) return [h('p.empty', null, 'Missing drawing')]; const t = thumb(a, it.w, Math.round(it.w * d.h / d.w)); return [h('div.pn-h', null, badge(it), h('span.tn', null, d.name), h('span.mono', null, round(it.dur || S.p.reel.def, 1) + 's'), h('button.pn-e', { title: 'Draw in this panel', onclick: () => openEditor(it.asset, it.id) }, icon('pencil', 14))), h('div.pn-i', null, t), it.caption && h('div.pn-c', null, it.caption), it.audio?.length ? h('div.pn-a', null, it.audio.map(x => audioChip(x))) : null]; }
     case 'note': return [text(it, 'text', { placeholder: 'Write a note', 'aria-label': 'Note' })];
@@ -57,19 +58,19 @@ function body(it) {
 }
 const audioChip = x => { const it = S.p.lib.items[x.asset]; return h('button.chip', { title: 'Play ' + (it?.name || ''), onclick: e => { const c = e.currentTarget; previewAudio(x.asset, v => c.classList.toggle('on', v)); } }, icon('audio-lines', 12), h('span.tn', null, it?.name || 'Missing')); };
 function render(force) {
-  if (!world) return; const items = S.p.board.items, seen = new Set(), R = reelItems().map(i => i.id + i.skip).join();
+  if (!world) return; const marks = peers.picked('board'), items = S.p.board.items; if (peers.on) peers.set({ pick: ['board', [...sel].slice(0, 300)] }); const seen = new Set(), R = reelItems().map(i => i.id + i.skip).join();
   items.forEach((it, z) => {
     if (it.type === 'arrow') return; seen.add(it.id); const src = it.type === 'panel' ? S.p.drawings[it.asset] : it.type === 'scene' ? S.p.scenes[it.asset] : S.p.lib.items[it.asset]; let e = els.get(it.id);
     if (!e) { const el = h('div.bi.' + it.type, { data: { id: it.id } }); e = { el }; els.set(it.id, e); el.onpointerdown = ev => itemDown(ev, it.id); el.ondblclick = ev => { if (ev.target.closest('button,input,textarea')) return; const o = byId(it.id); if (o?.type === 'panel') openEditor(o.asset, o.id); else if (o?.type === 'scene') nav.openScene(o.asset); }; el.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); if (!sel.has(it.id)) { sel = new Set([it.id]); render(); } itemMenu(ev, it.id); }; if (REEL.includes(it.type)) { el.ondragover = ev => { if (dnd?.items?.some(i => S.p.lib.items[i]?.type === 'audio')) { ev.preventDefault(); ev.stopPropagation(); el.classList.add('drop'); } }; el.ondragleave = () => el.classList.remove('drop'); el.ondrop = ev => { el.classList.remove('drop'); const au = dnd?.items?.filter(i => S.p.lib.items[i]?.type === 'audio'); if (au?.length) { ev.preventDefault(); ev.stopPropagation(); attachAudio(it.id, au); } }; } world.append(el); }
-    const busy = e.el.contains(document.activeElement) && document.activeElement !== e.el, wave = it.type === 'audio' && !peaks(it.asset) ? 0 : 1;
+    const busy = e.el.contains(document.activeElement) && document.activeElement !== e.el, wave = (it.type === 'audio' && !peaks(it.asset)) || waiting.has(S.p.lib.items[it.asset]?.file) ? 0 : 1, at = live.get(it.id) || theirs.get(it.id) || it, who = marks.get(it.id);
     if ((e.it !== it && !(busy && !force && ['note', 'text', 'section', 'check', 'palette'].includes(it.type) && e.n === it.rows?.length && e.cn === it.colors?.length)) || e.src !== src || (REEL.includes(it.type) && (e.R !== R || e.def !== S.p.reel.def)) || e.wave !== wave || (force === 'media' && it.type !== 'video' && ['panel', 'scene'].includes(it.type))) { const moved = e.it && e.src === src && e.R === R && e.wave === wave && force !== 'media' && Object.keys({ ...it, ...e.it }).every(k => ['x', 'y'].includes(k) || it[k] === e.it[k]); if (!moved) e.el.replaceChildren(...body(it).filter(Boolean), h('i.grip', { title: 'Resize', onpointerdown: ev => resize(ev, it.id) }), ...['n', 'e', 's', 'w'].map(s => h('i.dot.' + s, { title: 'Drag to another item to connect them', onpointerdown: ev => arrowDown(ev, it.id) }))); }
-    Object.assign(e, { it, src, R, wave, def: S.p.reel.def, n: it.rows?.length, cn: it.colors?.length }); const s = e.el.style; s.left = it.x + 'px'; s.top = it.y + 'px'; s.width = it.w + 'px'; s.height = it.h ? it.h + 'px' : ''; s.zIndex = it.type === 'section' ? 0 : z + 10; if (it.color && it.type !== 'text') s.setProperty('--c', it.color); e.el.classList.toggle('on', sel.has(it.id)); e.el.classList.toggle('skip', !!it.skip);
+    Object.assign(e, { it, src, R, wave, def: S.p.reel.def, n: it.rows?.length, cn: it.colors?.length }); const s = e.el.style; s.left = at.x + 'px'; s.top = at.y + 'px'; e.el.classList.toggle('peer', !!who); if (who) s.setProperty('--pc', who.color); s.width = it.w + 'px'; s.height = it.h ? it.h + 'px' : ''; s.zIndex = it.type === 'section' ? 0 : z + 10; if (it.color && it.type !== 'text') s.setProperty('--c', it.color); e.el.classList.toggle('on', sel.has(it.id)); e.el.classList.toggle('skip', !!it.skip);
   });
   for (const [id, e] of els) if (!seen.has(id)) { e.el.remove(); els.delete(id); } for (const id of [...sel]) if (!byId(id)) sel.delete(id);
   arrows(); paintSide(); paintStrip();
 }
 // ---------- arrows
-const box = i => { const l = live.get(i.id) || i; return { x: l.x, y: l.y, w: i.w, h: itemH(i) }; };
+const box = i => { const l = live.get(i.id) || theirs.get(i.id) || i; return { x: l.x, y: l.y, w: i.w, h: itemH(i) }; };
 const NS = 'http://www.w3.org/2000/svg', se = (t, p) => { const e = document.createElementNS(NS, t); for (const k in p) e.setAttribute(k, p[k]); return e; };
 const solid = () => S.p.board.items.filter(i => i.type !== 'arrow' && i.type !== 'section'), around = (A, B, a, b) => route(A, B, solid().filter(i => i.id !== a && i.id !== b).map(box)); // sections are backgrounds, so arrows may cross them
 const lines = new Map(); let ghost = null, hidden = null, pending = null, afRaf = 0; const arrowsSoon = () => { afRaf ||= requestAnimationFrame(() => { afRaf = 0; arrows(); }); };
@@ -125,10 +126,10 @@ function itemDown(e, id) {
   drag(e, ev => {
     const p = toWorld(ev); dx = p[0] - s0[0]; dy = p[1] - s0[1]; if (!moved && Math.hypot(dx, dy) * view.z < 4) return; moved = true; guides.replaceChildren();
     if (!ev.altKey) { const near = 7 / view.z; for (const [ax, L] of [['x', 'w'], ['y', 'h']]) { let best = near, g = null; const v = me[ax] + (ax === 'x' ? dx : dy); for (const o of others) for (const [m, t] of [[0, o[ax]], [me[L], o[ax] + o[L]], [me[L] / 2, o[ax] + o[L] / 2], [0, o[ax] + o[L] + 16], [me[L], o[ax] - 16]]) { const d = t - (v + m); if (Math.abs(d) < best) { best = Math.abs(d); g = [d, t]; } } if (g) { ax === 'x' ? dx += g[0] : dy += g[0]; guides.append(h('i.gd.' + ax, { style: ax === 'x' ? { left: g[1] + 'px' } : { top: g[1] + 'px' } })); } } }
-    for (const [i, x, y] of orig) { const s = els.get(i).el.style; s.left = x + dx + 'px'; s.top = y + dy + 'px'; live.set(i, { x: x + dx, y: y + dy }); } arrowsSoon();
+    for (const [i, x, y] of orig) { const s = els.get(i).el.style; s.left = x + dx + 'px'; s.top = y + dy + 'px'; live.set(i, { x: x + dx, y: y + dy }); } arrowsSoon(); if (peers.on) peers.set({ drag: orig.slice(0, 400).map(([i, x, y]) => [i, Math.round(x + dx), Math.round(y + dy)]) });
     if (it.type === 'audio' && sel.size === 1) { const t = document.elementsFromPoint(ev.clientX, ev.clientY).map(x => x.closest?.('.bi')).find(x => x && x.dataset.id !== id && REEL.includes(byId(x.dataset.id)?.type)); if (target !== t) { target?.classList.remove('drop'); target = t; t?.classList.add('drop'); } }
   }, () => {
-    guides.replaceChildren(); live.clear(); if (!moved) { if (ctl) { ctl.focus(); } else if (was && !e.shiftKey && !e.ctrlKey && sel.size > 1) { sel = new Set([id]); render(); } return; }
+    guides.replaceChildren(); live.clear(); peers.set({ drag: null }); if (!moved) { if (ctl) { ctl.focus(); } else if (was && !e.shiftKey && !e.ctrlKey && sel.size > 1) { sel = new Set([id]); render(); } return; }
     if (target) { const t = target.dataset.id; target.classList.remove('drop'); commit('Attach audio', d => { const p = find(d, t); (p.audio ||= []).push({ id: uid('a'), asset: it.asset, at: 0, vol: 1 }); d.board.items = d.board.items.filter(i => i.id !== id && i.from !== id && i.to !== id); }); toast('Audio attached to this board'); return; }
     commit('Move', d => { for (const [i, x, y] of orig) { const o = find(d, i); o.x = Math.round(x + dx); o.y = Math.round(y + dy); } });
   });
@@ -201,14 +202,14 @@ function sendToVideo() {
 export function openEditor(drawId, panelId) {
   if (!S.p.drawings[drawId]) return; closeEditor(true); let ghost = false; const D = () => S.p.drawings[drawId];
   const host = {
-    size: () => [D().w, D().h], objs: () => D().objs, key: () => drawId, layerMat: () => ID, setObjs: (label, n) => { commit(label, d => { d.drawings[drawId].objs = n; }); },
+    spot: 'draw', place: () => ({ n: 'draw', k: drawId }), size: () => [D().w, D().h], objs: () => D().objs, key: () => drawId, layerMat: () => ID, setObjs: (label, n) => { commit(label, d => { d.drawings[drawId].objs = n; }); },
     render: (g, base, ov, smooth) => { const d = D(); g.setTransform(...base); g.save(); if (d.bg) { g.fillStyle = d.bg; g.fillRect(0, 0, d.w, d.h); } else { g.fillStyle = '#cfd1d3'; g.fillRect(0, 0, d.w, d.h); } g.beginPath(); g.rect(0, 0, d.w, d.h); g.clip(); g.imageSmoothingEnabled = smooth; if (ghost) { const R = reelItems(), i = R.findIndex(x => x.id === panelId), p = S.p.drawings[R[i - 1]?.asset]; const r = p && cell(p.objs, p.w, p.h); if (r) { g.globalAlpha = .22; g.drawImage(r.c, r.x, r.y); g.globalAlpha = 1; } } const r = ov || cell(d.objs, d.w, d.h); if (r) g.drawImage(r.c, r.x, r.y); g.restore(); },
     flat: () => { const d = D(), c = mkCanvas(d.w, d.h), g = c.getContext('2d', { willReadFrequently: true }); if (d.bg) { g.fillStyle = d.bg; g.fillRect(0, 0, d.w, d.h); } const r = cell(d.objs, d.w, d.h); if (r) g.drawImage(r.c, r.x, r.y); return c; }, selChanged: () => nav.refreshOpts?.()
   };
   const P = new Painter(host), nm = h('span.ed-n'), nv = h('span.bs'), go = k => { const R = reelItems().filter(i => i.type === 'panel'), n = R[R.findIndex(x => x.id === panelId) + k]; if (n) { sel = new Set([n.id]); openEditor(n.asset, n.id); } };
   const head = () => { const R = reelItems().filter(i => i.type === 'panel'), i = R.findIndex(x => x.id === panelId); nm.textContent = D().name; nv.replaceChildren(btn('chevron-left', 'Previous panel', () => go(-1), { disabled: i <= 0, key: 'Page Up' }), btn('chevron-right', 'Next panel', () => go(1), { disabled: i < 0 || i >= R.length - 1, key: 'Page Down' }), btn('plus', 'New panel after this one', async () => { const c = byId(panelId); const id = await make('panel', c ? c.x + c.w + 24 : 0, c ? c.y : 0); if (c) commit('Order panel', d => { const nx = flowOrder(S.p.board).next.get(c.id); linkOrder(d, c.id, id); if (nx) linkOrder(d, id, nx); }); openEditor(byId(id).asset, id); })); }; head();
   const el = h('div.editor', { role: 'dialog', 'aria-label': 'Draw' }, h('div.ed-h', null, nv, nm, h('span.sp'), check('Show previous panel', false, v => { ghost = v; P.redraw(); }), btn('settings-2', 'Drawing size and background', () => { const o = { w: D().w, h: D().h, bg: D().bg }; dialog('Drawing settings', b => { put(b, row('Width', num({ value: o.w, min: 16, max: 4096, unit: 'px', slider: false, on: v => o.w = v })), row('Height', num({ value: o.h, min: 16, max: 4096, unit: 'px', slider: false, on: v => o.h = v })), row('Background', colorField(o.bg, v => o.bg = v))); return () => o; }).then(v => { if (v) { commit('Drawing settings', d => { Object.assign(d.drawings[drawId], v); }); P.fit(); } }); }), h('button.tb.pri', { onclick: () => closeEditor() }, 'Done')), h('div.ed-b', null, P.el));
-  root.append(el); let last = D(); const off = on(why => { if (!D()) return closeEditor(); if (D() !== last || why === 'media' || why === 'history') { last = D(); if (why === 'history') P.resync(true); head(); P.redraw(); } });
+  root.append(el); let last = D(); const off = on(why => { if (!D()) return closeEditor(); if (D() !== last || why === 'media' || why === 'history') { last = D(); if (why === 'history') P.resync(true); head(); P.redraw(); if (S.remote && !P.live) P.resync(); } });
   el.ondragover = e => { if (acceptsDrop(e)) { e.preventDefault(); e.stopPropagation(); } }; el.ondrop = async e => { e.preventDefault(); e.stopPropagation(); dropPictures(P, await droppedItems(e), [D().w, D().h]); };
   editor = { P, off, el, id: drawId, panelId, go }; nav.relayout?.(); P.over.focus();
 }
@@ -230,9 +231,14 @@ export function storyboardTab() {
   port.addEventListener('wheel', e => { e.preventDefault(); const r = port.getBoundingClientRect(); if (e.shiftKey) { view.x -= e.deltaY; place2(); } else zoom(Math.exp(-e.deltaY * .0012), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   port.ondblclick = e => { if (e.target === port) { const [x, y] = toWorld(e); make('panel', x - 160, y - 90); } }; port.oncontextmenu = e => { e.preventDefault(); const [x, y] = toWorld(e); menu(e, [{ head: 'Add here' }, ...MAKE.filter(m => m[0] !== 'arrow').map(([k, ic, l]) => ({ label: l, icon: ic, on: () => make(k, x, y) })), '-', { label: 'Paste', key: 'Ctrl+V', disabled: !clip, on: () => dup(clip) }]); };
   port.ondragover = e => { if (acceptsDrop(e) && !dnd?.folder) e.preventDefault(); }; port.ondrop = async e => { e.preventDefault(); e.stopPropagation(); const [x, y] = toWorld(e); if (dnd?.make) return make(dnd.make, x - 60, y - 40); place(await droppedItems(e), x - 60, y - 40); };
+  peers.spot('board', { el: port, to: toWorld, from: (x, y) => { const r = port.getBoundingClientRect(); return [r.left + view.x + x * view.z, r.top + view.y + y * view.z]; } });
+  peers.onChange(m => { // items other people are dragging move here at the same time
+    if (m.set && !('drag' in m.set) && !('pick' in m.set)) return; const now = new Map(); for (const p of peers.peers.values()) for (const [i, x, y] of p.st.drag || []) now.set(i, { x, y }); const put_ = (i, q) => { const e = els.get(i); if (e && !live.has(i)) { e.el.style.left = q.x + 'px'; e.el.style.top = q.y + 'px'; } };
+    for (const [i, q] of now) { theirs.set(i, q); put_(i, q); } for (const i of [...theirs.keys()]) if (!now.has(i)) { const q = theirs.get(i); setTimeout(() => { if (theirs.get(i) === q) { theirs.delete(i); const it = byId(i); if (it) put_(i, it); if (S.tab === 'board') arrowsSoon(); } }, 200); } if (S.tab !== 'board') return; arrowsSoon(); if (!m.set || 'pick' in m.set) { const marks = peers.picked('board'); for (const [i, e] of els) { const w = marks.get(i); e.el.classList.toggle('peer', !!w); if (w) e.el.style.setProperty('--pc', w.color); } }
+  });
   on(why => { if (S.tab !== 'board') return; if (why === 'load') { sel.clear(); live.clear(); pending = null; closeEditor(); for (const e of els.values()) e.el.remove(); els.clear(); Object.assign(view, { x: 80, y: 60, z: 1 }); place2(); requestAnimationFrame(fitAll); } render(why === 'media' ? 'media' : why === 'history'); }); place2();
   return {
-    layout: 'board', center: root, bottom: strip, editing: () => !!editor, painter: () => editor?.P, show: () => { render(true); editor?.P.resize(); }, hide: () => { },
+    layout: 'board', center: root, bottom: strip, editing: () => editor?.id, painter: () => editor?.P, show: () => { render(true); editor?.P.resize(); }, hide: () => { },
     key(e) { if (editor) { if (e.key === 'Escape' && !editor.P.sel) { closeEditor(); return true; } if (e.key === 'PageUp') { editor.go(-1); return true; } if (e.key === 'PageDown') { editor.go(1); return true; } return editor.P.key(e); } const c = e.ctrlKey, k = e.key.toLowerCase(); if (k === ' ') { if (!e.repeat) space = true; return true; } if (k === 'enter' && sel.size === 1) { const it = byId([...sel][0]); if (it.type === 'panel') openEditor(it.asset, it.id); return true; } if (k === 'delete' || k === 'backspace') { if (sel.size) remove(sel); return true; } if (k === 'escape') { if (pending) { stopPending(); return true; } if (connect) { setConnect(false); return true; } sel.clear(); render(); return true; } if (k === 'a' && !c) { setConnect(!connect); return true; } if (c && k === 'a') { sel = new Set(S.p.board.items.map(i => i.id)); render(); return true; } if (c && k === '0') { fitAll(); return true; } if (c && k === 'c') { clip = S.p.board.items.filter(i => sel.has(i.id)); return true; } if (c && k === 'x') { clip = S.p.board.items.filter(i => sel.has(i.id)); remove(sel); return true; } if (c && k === 'v') { if (clip?.length) dup(clip); return true; } if (c && k === 'd') { if (sel.size) dup(S.p.board.items.filter(i => sel.has(i.id))); return true; } if (sel.size && k.startsWith('arrow')) { const n = e.shiftKey ? 20 : 2, [dx, dy] = { arrowleft: [-n, 0], arrowright: [n, 0], arrowup: [0, -n], arrowdown: [0, n] }[k]; commit('Move', d => { for (const i of d.board.items) if (sel.has(i.id) && i.type !== 'arrow') { i.x += dx; i.y += dy; } }, { merge: 'nudge' }); return true; } return false; },
     keyup(e) { if (e.key === ' ') space = false; editor?.P.keyup(e); }
   };

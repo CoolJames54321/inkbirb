@@ -2,7 +2,7 @@ import { S, commit, on, addItem, itemName, uniqueName, quiet, FOLDERS } from './
 import { h, put, btn, icon, menu, ask, confirm, toast, dialog, select } from './ui.js';
 import { uid, mkCanvas, fmtTime, Sc } from './util.js';
 import { cell } from './raster.js';
-import { pending, image, mediaUrl, peaks, actx, audioBuffer, settle } from './media.js';
+import { pending, waiting, image, mediaUrl, peaks, actx, audioBuffer, settle } from './media.js';
 import { schedule } from './sequence.js';
 import { renderScene, createScene } from './scene.js';
 import { fitMat } from './scene.js';
@@ -22,7 +22,7 @@ export function thumb(it, w = 104, hh = 62) {
   else if (it.type === 'scene') { renderScene(g, src, 0, { base: fitMat(src.ow, src.oh, W, H), cam: true }); done = !pending.size; }
   else if (it.type === 'image') { const b = image(it.id); if (b) { const f = fitMat(b.width, b.height, W, H); g.setTransform(...f); g.drawImage(b, 0, 0); } else done = false; }
   else if (it.type === 'audio') { const p = peaks(it.id); if (p) { g.fillStyle = '#2f6b27'; const n = 60; for (let i = 0; i < n; i++) { let v = 0; for (let j = Math.floor(i / n * p.length); j < (i + 1) / n * p.length; j += 3) v = Math.max(v, p[j] || 0); const q = Math.max(2, v * H * .8); g.fillRect(i * W / n + 1, (H - q) / 2, W / n - 2, q); } } else done = false; }
-  else if (it.type === 'video') { const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = mediaUrl(it.file); v.onloadeddata = () => { v.currentTime = Math.min(.5, it.dur / 4); }; v.onseeked = () => { const f = fitMat(it.w, it.h, W, H); g.setTransform(...f); g.drawImage(v, 0, 0, it.w, it.h); m[k] = c; v.onseeked = v.onloadeddata = null; v.removeAttribute('src'); v.load(); }; return c; }
+  else if (it.type === 'video' && waiting.has(it.file)) done = false; else if (it.type === 'video') { const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = mediaUrl(it.file); v.onloadeddata = () => { v.currentTime = Math.min(.5, it.dur / 4); }; v.onseeked = () => { const f = fitMat(it.w, it.h, W, H); g.setTransform(...f); g.drawImage(v, 0, 0, it.w, it.h); m[k] = c; v.onseeked = v.onloadeddata = null; v.removeAttribute('src'); v.load(); }; return c; }
   if (done) m[k] = c; else unfinished = true; return c;
 }
 let playing = null;

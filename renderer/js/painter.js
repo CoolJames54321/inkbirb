@@ -6,6 +6,8 @@ import { uid, mul, inv, pt, chain, T, Sc, ID, clamp, round, rectOf, union, mkCan
 import { Mask, hardStroke, softStroke, SoftStroke, primeObj, paintMask, cell, objBox, objAt, rasterObj, primeAppend, deriveCut, isBlank, flood, limits, mapPts, ptsBox } from './raster.js';
 import { hitBox, dragBox, drawBox, boxOf } from './transform.js';
 import { endMerge, S } from './store.js';
+import { rebase } from './sync.js';
+import { live as peers } from './live.js';
 
 export const TOOLS = [['pixel', 'pen-line', 'Pixel pen', 'P'], ['brush', 'brush', 'Fade brush', 'B'], ['eraser', 'eraser', 'Eraser', 'E'], ['fill', 'paint-bucket', 'Fill', 'G'], ['pick', 'pipette', 'Color picker', 'I'], ['select', 'square-dashed-mouse-pointer', 'Select and transform', 'V'], ['line', 'slash', 'Line', 'L'], ['rect', 'square', 'Rectangle', 'R'], ['ellipse', 'circle', 'Ellipse', 'O'], ['hand', 'hand', 'Pan view', 'H']];
 export const SEL_MODES = { area: ['square-dashed', 'Area'], lasso: ['lasso', 'Lasso'], object: ['spline', 'Items'], layer: ['layers', 'Layer'] };
@@ -18,13 +20,13 @@ export class Painter {
   constructor(host) {
     this.host = host; this.view = { z: 1, x: 0, y: 0, flip: false, flipV: false }; this.fitted = false; this.sel = null; this.live = null;
     this.stage = h('canvas'); this.over = h('canvas.ov', { tabIndex: 0, 'aria-label': 'Drawing canvas' }); this.el = h('div.stage', null, this.stage, this.over);
-    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.el);
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.el); this.unspot = peers.painterSpot(this);
     this.over.addEventListener('pointerdown', e => this.down(e)); this.over.addEventListener('pointermove', e => this.hover(e)); this.over.addEventListener('pointerleave', () => { this.cur = null; this.drawOver(); });
     this.over.addEventListener('wheel', e => { e.preventDefault(); const r = this.over.getBoundingClientRect(); if (e.ctrlKey || !e.shiftKey) this.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * .0015)); else { this.view.x -= e.deltaY; this.redraw(); } }, { passive: false });
     this.over.addEventListener('contextmenu', e => { e.preventDefault(); this.context(e); }); this.over.addEventListener('dblclick', e => this.host.dbl?.(e));
     this.off = onTools(y => { if (y === 'tool') { if (tools.tool !== 'select') this.deselect(); } if (y === 'opt' || y === 'tool') this.cursor(); this.drawOver(); });
   }
-  destroy() { this.off(); this.ro.disconnect(); }
+  destroy() { this.off(); this.ro.disconnect(); this.unspot(); }
   resize() { const r = this.el.getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width) return; this.w = r.width; this.h = r.height; this.dpr = d; for (const c of [this.stage, this.over]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); c.style.width = c.width / d + 'px'; c.style.height = c.height / d + 'px'; } if (!this.fitted || this.auto) this.fit(); this.paint(); }
   fit() { if (!this.w) return; const [w, hh] = this.host.viewSize?.() || this.host.size(), z = Math.min((this.w - 48) / w, (this.h - 48) / hh); this.view = { ...this.view, z, x: (this.w - w * z) / 2, y: (this.h - hh * z) / 2 }; this.fitted = this.auto = true; this.redraw(); }
   zoomAt(x, y, k) { this.auto = false; const z = clamp(this.view.z * k, .03, 40), r = z / this.view.z; this.view.x = x - (x - this.view.x) * r; this.view.y = y - (y - this.view.y) * r; this.view.z = z; this.redraw(); this.host.viewChanged?.(); }
@@ -56,8 +58,8 @@ export class Painter {
   }
   // ---- overlay: selection box, brush cursor
   drawOver() {
-    const g = this.over.getContext('2d'); if (!this.w) return; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h); this.guides(g); this.host.overlay?.(g, this.V());
-    const s = this.sel, V = this.LV();
+    const g = this.over.getContext('2d'); if (!this.w) return; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h); this.guides(g); this.host.overlay?.(g, this.V()); peers.paint(g, this);
+    const s = this.sel, V = this.LV(); if (peers.on) { const w = this.host.place?.(), hb = !s && tools.tool === 'select' && this.host.box?.(), m = s ? mul(this.host.layerMat(), s.B) : hb ? this.hostB || hb.B : null; if (w) peers.set({ box: m ? { ...w, m: m.map(v => round(v, 2)) } : null }); }
     if (this.marq) { g.setLineDash([5, 4]); for (const [c, o] of [['#000', 0], ['#fff', 4.5]]) { g.strokeStyle = c; g.lineDashOffset = o; g.beginPath(); for (let i = 0; i < this.marq.length; i += 2) g.lineTo(...pt(V, this.marq[i], this.marq[i + 1])); if (!this.lassoing) g.closePath(); g.stroke(); } g.setLineDash([]); }
     if (s && !this.live?.hideBox) { if (s.poly && !this.live) { g.setLineDash([5, 4]); g.strokeStyle = '#4fb3ea'; g.beginPath(); for (let i = 0; i < s.poly.length; i += 2) g.lineTo(...pt(V, s.poly[i], s.poly[i + 1])); g.closePath(); g.stroke(); g.setLineDash([]); } if (s.ids && !this.live) { const objs = this.host.objs() || []; g.strokeStyle = 'rgba(79,179,234,.45)'; g.lineWidth = 1; if (s.ids.size > 1 && s.ids.size < 60) for (const o of objs) if (s.ids.has(o.id)) { const b = objBox(o); g.beginPath(); for (const p of [[b.x, b.y], [b.x2, b.y], [b.x2, b.y2], [b.x, b.y2]]) g.lineTo(...pt(V, ...p)); g.closePath(); g.stroke(); } } drawBox(g, s.B, V); }
     const hb = !s && tools.tool === 'select' && this.host.box?.(); if (hb) drawBox(g, this.hostB || hb.B, this.V(), hb.color);
@@ -106,13 +108,13 @@ export class Painter {
       raw.push(n); const k = raw.length; if (k < 3) return; const a = raw[k - 3], b = raw[k - 2], s = k === 3 ? a : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f = [(b[0] + n[0]) / 2, (b[1] + n[1]) / 2], N = clamp(Math.ceil(Math.hypot(f[0] - s[0], f[1] - s[1]) / 3), 1, 24);
       for (let i = 1; i <= N; i++) { const u = i / N, v = 1 - u; pts.push(v * v * s[0] + 2 * u * v * b[0] + u * u * f[0], v * v * s[1] + 2 * u * v * b[1] + u * u * f[1]); }
     };
-    this.live = { c, x: m.x, y: m.y, op: (erase ? 100 : o.op) / 100, erase, flush }; this.redraw();
+    this.live = { c, x: m.x, y: m.y, op: (erase ? 100 : o.op) / 100, erase, flush }; this.redraw(); const ink = peers.ink(this, { size: o.size, color, op: this.live.op, erase, fade: hard ? 0 : fade }); ink.add(pts);
     drag(e, ev => {
       for (const v of ev.getCoalescedEvents?.() || [ev]) { let n = this.toLayer(v); if (ev.shiftKey) { const a = Math.abs(n[0] - start[0]) > Math.abs(n[1] - start[1]); n = a ? [n[0], start[1]] : [start[0], n[1]]; } target = n; const l = [p[0] + (n[0] - p[0]) * q, p[1] + (n[1] - p[1]) * q]; if (Math.hypot(l[0] - p[0], l[1] - p[1]) * this.view.z < .7) continue; p = l; push(p); }
-      this.cur = this.css(ev); this.redraw();
+      this.cur = this.css(ev); this.redraw(); ink.add(pts);
     }, () => {
       if (raw.length > 1) { if (Math.hypot(target[0] - p[0], target[1] - p[1]) > .5) push(target); pts.push(...raw[raw.length - 1]); }
-      flush(); if (soft) { soft.stamp(pts[pts.length - 2], pts[pts.length - 1]); mark(soft.take()); flush(); }
+      ink.add(pts); ink.end(); flush(); if (soft) { soft.stamp(pts[pts.length - 2], pts[pts.length - 1]); mark(soft.take()); flush(); }
       if (erase) { if (m.sum && pool.used) m.fold(pool.used); this.commitErase({ pts: pts.map(v => round(v, 1)), size: o.size, hard, fade }, m); }
       else { const u = pool.used; this.append({ t: 's', pts: pts.map(v => round(v, 1)), size: o.size, hard, fade, color, op: o.op / 100 }, t === 'pixel' ? 'Pixel pen' : 'Brush', false, u && (() => { const w = u[2] - u[0], h2 = u[3] - u[1], k = mkCanvas(w, h2); k.getContext('2d', { willReadFrequently: true }).drawImage(c, -u[0], -u[1]); return { c: k, x: m.x + u[0], y: m.y + u[1], w, h: h2 }; })()); usedColor(color); }
       this.live = null; this.redraw();
@@ -141,8 +143,8 @@ export class Painter {
       else { const q = ptsBox(pts), r = o.size / 2 + 2, m = new Mask(q.x - r, q.y - r, q.x2 - q.x + 2 * r + 1, q.y2 - q.y + 2 * r + 1); o.soft ? softStroke(m, pts, o.size / 2, 0) : hardStroke(m, pts, o.size); const k = mkCanvas(m.w, m.h); paintMask(k.getContext('2d'), m, color); g.drawImage(k, m.x - l.x, m.y - l.y); }
       this.redraw();
     };
-    this.live = { c, x: l.x, y: l.y, op: 1 }; build(e); let moved = false;
-    drag(e, ev => { moved = true; build(ev); }, () => {
+    this.live = { c, x: l.x, y: l.y, op: 1 }; build(e); let moved = false; const ink = peers.ink(this, { size: solid ? 1 : o.size, color, op: 1, solid });
+    drag(e, ev => { moved = true; build(ev); ink.all(pts); }, () => { ink.end();
       this.live = null; if (!moved) return this.redraw(); usedColor(color); const label = { line: 'Line', rect: 'Rectangle', ellipse: 'Ellipse' }[t];
       if (solid) { const q = ptsBox(pts), x = Math.floor(q.x), y = Math.floor(q.y), W = Math.ceil(q.x2) - x, H = Math.ceil(q.y2) - y; if (W < 1 || H < 1) return this.redraw(); const k = mkCanvas(W, H), g = k.getContext('2d'); g.beginPath(); for (let i = 0; i < pts.length; i += 2) g.lineTo(pts[i] - x, pts[i + 1] - y); g.fill(); const d = g.getImageData(0, 0, W, H).data, rle = []; let on = 0, n = 0; for (let i = 3; i < d.length; i += 4) { const v = d[i] > 127 ? 1 : 0; if (v === on) n++; else { rle.push(n); on = v; n = 1; } } rle.push(n); this.append({ t: 'f', x, y, w: W, h: H, rle, color, op: 1 }, label); }
       else this.append({ t: 's', pts: pts.map(v => round(v, 1)), size: o.size, hard: !o.soft, fade: 0, color, op: 1 }, label); this.redraw();
@@ -192,7 +194,7 @@ export class Painter {
       }, ev => {
         this.live = null; if (!moved) { if (mode === 'object') { const o = objAt(before, ...p, ...this.host.size()); if (o) this.selectIds([o.id]); } return; }
         if (!this.sel.ids.size) { this.setSel({ ...sel0, B, poly: mapPts(D, sel0.poly), rect: sel0.rect && !D[1] && !D[2] }); return this.redraw(); }
-        const ids = this.sel.ids; this.host.setObjs({ move: hit.dup ? 'Duplicate' : 'Move', scale: 'Scale', rotate: 'Rotate' }[hit.type], objs.map(o => ids.has(o.id) ? { ...o, m: mul(D, o.m) } : o)); this.sel.key = this.host.key(); this.host.selChanged?.(); this.redraw();
+        const ids = this.sel.ids; this.host.setObjs({ move: hit.dup ? 'Duplicate' : 'Move', scale: 'Scale', rotate: 'Rotate' }[hit.type], rebase(before, objs.map(o => ids.has(o.id) ? { ...o, m: mul(D, o.m) } : o), this.host.objs() || [])); this.sel.key = this.host.key(); this.host.selChanged?.(); this.redraw();
       });
     }
     // no handle hit: deselect, then start a new marquee

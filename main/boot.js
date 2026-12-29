@@ -51,9 +51,9 @@ function start(s) {
 }
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(async () => {
-  const s = read(); let win = null, open = true;
+  const s = read(), hidden = process.argv.includes('--background'); let win = null, open = true;
   const wait = () => { }; app.on('window-all-closed', wait);
-  win = new BrowserWindow({ width: 340, height: 118, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'Inkreel', autoHideMenuBar: true, center: true, icon: path.join(__dirname, '../renderer/icon.png'), backgroundColor: '#f0f0f0', webPreferences: { sandbox: true } });
+  win = new BrowserWindow({ width: 340, height: 118, show: !hidden, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'Inkreel', autoHideMenuBar: true, center: true, icon: path.join(__dirname, '../renderer/icon.png'), backgroundColor: '#f0f0f0', webPreferences: { sandbox: true } });
   win.setMenu(null); win.on('closed', () => { open = false; }); await win.loadFile(path.join(__dirname, 'splash.html')).catch(() => { });
   const say = (text, p) => { if (open) win.webContents.executeJavaScript(`show(${JSON.stringify(text)},${JSON.stringify(p ?? null)})`).catch(() => { }); };
   try { if (FEED) await check(s, say); } catch (e) { console.warn('Update check:', e.message); }

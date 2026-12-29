@@ -1,4 +1,4 @@
-import { S, on, load, blankProject, undo, redo, canUndo, canRedo, dirty, quiet, saveSettings } from './store.js';
+import { S, on, load, blankProject, undo, redo, canUndo, canRedo, dirty, quiet, saveSettings, onDenied } from './store.js';
 import { h, put, btn, icon, dialog, toast, splitter, typing, modalOpen, closeMenu, setHint, menu } from './ui.js';
 import { Painter, toolbar, optionsBar, toolHint } from './painter.js';
 import { colorBox, colorInspector, colorPalette, tools, setTools } from './color.js';
@@ -15,10 +15,15 @@ import { openRecorder, recorderOpen, recorderKey } from './recorder.js';
 import { resetMedia } from './media.js';
 import { upgradeBoard } from './flow.js';
 import { resetRaster } from './raster.js';
+import { C, initCollab, join, stop as stopCollab, makeCopy, askSave, collabTest } from './collab.js';
+import { initPeople } from './people.js';
+import { live } from './live.js';
 
 const N = window.native, $ = id => document.getElementById(id), tabs = {}, TABS = [['board', 'Storyboard', 'layout-dashboard'], ['anim', 'Animation', 'pencil-ruler'], ['video', 'Video', 'film'], ['audio', 'Audio', 'audio-tab']];
 const layoutOf = () => S.tab === 'board' && tabs.board.editing() ? 'draw' : tabs[S.tab].layout, painter = () => tabs[S.tab]?.painter?.();
-function relayout() { const l = layoutOf(); $('bottom').hidden = l === 'draw'; $('sbottom').hidden = !['anim', 'video', 'audio'].includes(l); showLayout(l); nav.refreshOpts(); hint(); zoomInfo(); toolbarDraw(); }
+function relayout() { const l = layoutOf(); $('bottom').hidden = l === 'draw'; $('sbottom').hidden = !['anim', 'video', 'audio'].includes(l); showLayout(l); nav.refreshOpts(); hint(); zoomInfo(); toolbarDraw(); whereAmI(); }
+/** Tells the others what this person has open. */
+const whereAmI = () => tabs.board && tabs.audio && live.set({ tab: S.tab, open: S.tab === 'board' ? tabs.board.editing() || null : null, scene: S.p.activeScene, mix: S.tab === 'audio' ? audioTest.M().id : null });
 function showTab(id) {
   if (S.tab !== id) tabs[S.tab]?.hide?.(); document.querySelector('.pop')?.remove(); closeMenu(); stopPreview(); S.tab = id; const t = tabs[id]; $('center').replaceChildren(t.center); $('bottom').replaceChildren(t.bottom); document.body.dataset.tab = id;
   $('tabs').replaceChildren(...TABS.map(([k, l, ic]) => h('button.tab' + (k === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(k === id), onpointerdown: () => showTab(k), onkeydown: e => { if (e.key === 'Enter') showTab(k); }, title: `${l} (Ctrl+${TABS.findIndex(x => x[0] === k) + 1})` }, icon(ic, 18), l))); relayout(); t.show();
@@ -52,17 +57,20 @@ function toolbarDraw() {
 const freshProject = () => { load(blankProject()); createScene(); load(S.p); };
 const files = () => Object.values(S.p.lib.items).flatMap(i => [i.file, i.audio]).filter(Boolean);
 async function save(as) {
+  if (S.guest) { if (as) return makeCopy(); askSave(); return true; } if (as && C.role === 'host') return makeCopy();
   let path = S.path; if (!path || as) { path = await N.saveDialog(S.name, 'project'); if (!path) return false; }
   const rev = S.rev; try { const r = await N.save(JSON.stringify(S.p), files(), path); S.path = r.path; S.name = r.name; S.savedRev = rev; title(); toast('Project saved'); return true; } catch (e) { toast('The project could not be saved: ' + e.message, 'err'); return false; }
 }
+/** Save without asking or announcing it, for people working on the project from elsewhere. */
+async function saveQuiet() { if (!S.path) return false; const rev = S.rev; try { await N.save(JSON.stringify(S.p), files(), S.path); S.savedRev = rev; title(); return true; } catch (e) { console.warn(e); return false; } }
 async function okToLeave() { if (!dirty()) return true; const r = await dialog('Save your changes?', b => { put(b, h('p', null, `“${S.name}” has changes that are not saved.`)); return () => 'save'; }, { ok: 'Save', cancel: 'Cancel', extra: { label: 'Don’t save', value: 'drop' } }); return r === 'save' ? save() : r === 'drop'; }
 function reset() { closeEditor(true); resetMedia(); resetRaster(); }
 function read(json) { const p = JSON.parse(json), b = blankProject(); if ((p.v || 1) > b.v) throw new Error('This project was made with a newer version of Inkreel.'); if (p.board) upgradeBoard(p); if (p.lib && !p.lib.folders.some(f => f.auto === 'mix')) { const i = p.lib.folders.findIndex(f => f.auto === 'audio'); p.lib.folders.splice(i + 1, 0, { id: 'f-mix', name: 'Audio Clips', parent: null, auto: 'mix' }); } return { ...b, ...p, reel: { ...b.reel, ...p.reel }, video: { ...b.video, ...p.video }, lib: { ...b.lib, ...p.lib }, board: { ...b.board, ...p.board } }; }
 async function openFile(path) { if (!await okToLeave()) return; path ||= await N.openDialog(); if (!path) return; try { const r = await N.open(path), p = read(r.json); reset(); load(p, r); relayout(); } catch (e) { toast('This project could not be opened: ' + e.message, 'err'); } }
 async function newProject() { if (!await okToLeave()) return; await N.newSession(); reset(); freshProject(); showTab('board'); }
-let closing = false; async function close() { if (closing) return; closing = true; if (exporting) { toast('Cancel the export before closing.'); closing = false; return; } if (await okToLeave()) await N.close(); closing = false; }
+let closing = false; async function close() { if (closing) return; closing = true; if (exporting) { toast('Cancel the export before closing.'); closing = false; return; } if (await okToLeave()) { await stopCollab(); await N.close(); } closing = false; }
 const doUndo = f => { const e = f(); if (e) { if (e.tab !== S.tab && tabs[e.tab]) showTab(e.tab); } };
-let tbSig; function title() { document.title = `${S.name}${dirty() ? '*' : ''} - Inkreel`; const sv = $('saved'); sv.classList.toggle('dirty', dirty()); sv.title = dirty() ? 'There are unsaved changes. Click to save.' : S.path ? 'All changes are saved in ' + S.path : 'Nothing to save yet.'; const g = [canUndo(), canRedo(), S.tab, !!painter()].join(); if (g !== tbSig) { tbSig = g; toolbarDraw(); } }
+let tbSig; function title() { document.title = `${S.name}${dirty() ? '*' : ''} - Inkreel`; const sv = $('saved'); if (S.guest) document.title = `${S.name} (shared by ${C.owner}) - Inkreel`; sv.classList.toggle('dirty', dirty()); sv.title = dirty() ? 'There are unsaved changes. Click to save.' : S.path ? 'All changes are saved in ' + S.path : 'Nothing to save yet.'; const g = [canUndo(), canRedo(), S.tab, !!painter()].join(); if (g !== tbSig) { tbSig = g; toolbarDraw(); } }
 const SHORT = [['Everywhere', [['Ctrl+1, 2, 3, 4', 'Switch tabs'], ['Ctrl+S', 'Save'], ['Ctrl+R', 'Open the recorder, then start and stop'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['Space', 'Play, or hold and drag to pan the canvas'], ['Scroll', 'Zoom the canvas or board'], ['Ctrl+scroll', 'Zoom a timeline']]], ['Drawing', [['P, B, E', 'Pixel pen, fade brush, eraser'], ['G, I, V', 'Fill, color picker, select and transform'], ['L, R, O', 'Line, rectangle, ellipse'], ['[ and ]', 'Smaller or larger brush'], ['X', 'Swap colors'], ['Alt+click', 'Pick a color with any drawing tool'], ['Shift', 'Straight strokes, equal sides, keep proportions, snap rotation'], ['Ctrl+G / Ctrl+Shift+G', 'Group / ungroup strokes'], ['M', 'Mirror the view']]], ['Storyboard', [['A', 'Arrow tool'], ['Drag a yellow dot', 'Connect to another item'], ['Enter', 'Draw in the selected panel'], ['Ctrl+D', 'Duplicate']]], ['Animation', [['Left, Right', 'Previous or next frame'], ['F7 / F6', 'New blank drawing / duplicate drawing'], ['F5 / Shift+F5', 'Hold longer / shorter'], ['Drag in the timeline', 'Select several frames'], ['Drag selected frames', 'Move them. Alt copies'], ['N', 'Onion skin on or off'], ['Up, Down', 'Change layer']]], ['Video', [['S', 'Split at playhead'], ['C / V', 'Cut tool / select tool'], ['M', 'Marker'], ['Shift+Del', 'Delete and close the gap'], ['Alt+drag', 'Copy a clip']]], ['Audio', [['V, P, C', 'Select, draw, slice'], ['Y, N', 'Slip, volume points'], ['T, E', 'Mute, erase'], ['S', 'Slice at playhead'], ['R', 'Reverse'], ['Ctrl+D', 'Repeat the selected clips'], ['Ctrl while dragging', 'Ignore the grid'], ['Shift+drag the ruler', 'Choose a part to loop'], ['Ctrl+E', 'Export into the library']]]];
 const shortcuts = () => dialog('Keyboard shortcuts', b => put(b, h('div.keys', null, SHORT.map(([n, l]) => h('section', null, h('h4', null, n), l.map(([k, d]) => h('div', null, h('kbd', null, k), h('span', null, d)))))) ), { width: 720, ok: '', cancel: 'Close' });
 
@@ -74,6 +82,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => tabs[S.tab]?.keyup?.(e));
 window.addEventListener('dragover', e => { e.preventDefault(); if (!acceptsDrop(e)) e.dataTransfer.dropEffect = 'none'; }); window.addEventListener('drop', e => { e.preventDefault(); if (!dnd) { const f = [...e.dataTransfer.files].map(x => N.pathFor(x)).find(x => x.toLowerCase().endsWith('.inkreel')); f ? openFile(f) : droppedItems(e); } }); // files dropped anywhere else go to the library
 
+initCollab({ save, saveQuiet, okToLeave, reset, read, fresh: async () => { await N.newSession(); reset(); freshProject(); showTab('board'); }, joined: () => showTab('board') }); initPeople($('who')); onDenied(() => toast('You can only view this project.')); N.onJoin(sid => join(sid)); on(whereAmI);
 const jobs = new Map(); N.onJob(j => { if (j.done) jobs.delete(j.id); else jobs.set(j.id, j); $('jobs').replaceChildren(...[...jobs.values()].map(j => h('div.job', null, h('span.tn', null, j.label), h('div.prog', null, h('i', { style: { width: Math.min(100, (j.p || 0) * 100) + '%' } })), btn('x', 'Cancel', () => N.cancelJob(j.id), { size: 13 })))); });
 N.onClose(close); N.onOpenFile(f => openFile(f)); on(title);
 let autoRev = 0; setInterval(async () => { if (dirty() && S.rev !== autoRev && !exporting) { const r = S.rev; try { await N.autosave(JSON.stringify(S.p), { name: S.name, path: S.path }); autoRev = r; } catch (e) { console.warn(e); } } }, 20000);
@@ -86,7 +95,7 @@ version = boot.version; tabs.board = storyboardTab(); tabs.anim = animationTab()
   splitter($('sleft'), 'lw', { min: 150, max: 420 }); splitter($('sright'), 'rw', { min: 200, max: 560, inv: true }); splitter($('sbottom'), () => S.tab === 'video' ? 'bhv' : S.tab === 'audio' ? 'bhm' : 'bha', { names: ['bha', 'bhv', 'bhm'], min: 110, max: 700, dir: 'y', inv: true }); freshProject(); showTab('board');
   if (boot.open) await openFile(boot.open); else if (boot.recover) { const r = await dialog('Recover unsaved work?', b => { put(b, h('p', null, `Inkreel closed before “${boot.recover.name}” was saved. A backup from ${new Date(boot.recover.time).toLocaleString()} is available.`)); return () => 'yes'; }, { ok: 'Recover', cancel: 'Decide later', extra: { label: 'Delete backup', value: 'no' } }); if (r === 'yes') try { const x = await N.recover(boot.recover.id), p = read(x.json); reset(); load(p, { path: x.path, name: x.name, dirty: true }); showTab('board'); } catch (e) { toast('The backup could not be read: ' + e.message, 'err'); } else if (r === 'no') N.discardRecovery(); }
   if (boot.notes) toast(`Updated to version ${boot.notes.version}. ${boot.notes.text}`);
-  document.body.classList.add('ready');
+  document.body.classList.add('ready'); if (boot.join) { let n = 0; const t = setInterval(() => { const s = C.cloud.shared.find(x => x.sid === boot.join); if (s?.live) { clearInterval(t); join(boot.join); } else if (++n > 40) { clearInterval(t); toast('That project is no longer online.'); } }, 500); }
   if (boot.needsInstaller && !modalOpen() && await dialog('New version available', b => { put(b, h('p', null, `Version ${boot.needsInstaller} needs a new installer. Your projects are not affected.`)); return () => 'go'; }, { ok: 'Open download page', cancel: 'Later' })) N.releases();
 })();
-window.__app = { audio: audioTest, run, S, showTab, openFile, save, read, importPaths, exportSeq, reelSeq, sceneSeq, animState, resetRaster }; // used by automated tests
+window.__app = { C, live, join, collabTest,  audio: audioTest, run, S, showTab, openFile, save, read, importPaths, exportSeq, reelSeq, sceneSeq, animState, resetRaster }; // used by automated tests

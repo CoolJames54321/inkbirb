@@ -1,0 +1,4 @@
+// Bundles the Firebase client into two files, so the app ships only what it uses. Run after changing the firebase version.
+const esbuild = require('esbuild'), o = { bundle: true, minify: true, legalComments: 'none', logLevel: 'info' };
+esbuild.buildSync({ ...o, stdin: { contents: `export { initializeApp } from 'firebase/app'; export { initializeAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, onAuthStateChanged, signOut } from 'firebase/auth'; export { getDatabase, connectDatabaseEmulator, ref, onValue, onChildAdded, onChildRemoved, onDisconnect, set, update, remove, push, get, serverTimestamp, goOffline, goOnline } from 'firebase/database';`, resolveDir: process.cwd() }, platform: 'node', format: 'cjs', outfile: 'main/vendor/firebase.js' });
+esbuild.buildSync({ ...o, entryPoints: ['cloud/signin.js'], platform: 'browser', format: 'iife', outfile: 'main/signin/signin.js' });

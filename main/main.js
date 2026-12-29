@@ -1,8 +1,8 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, session: webSession, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, session: webSession, Menu, nativeTheme, Tray, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), fsp = fs.promises, crypto = require('crypto');
 const { Readable } = require('stream');
 const { saveProject, openProject } = require('./project-file');
-const ff = require('./ffmpeg');
+const ff = require('./ffmpeg'), cloud = require('./cloud');
 
 const EXT = 'inkreel';
 if (process.env.INKREEL_DATA) app.setPath('userData', process.env.INKREEL_DATA);
@@ -52,6 +52,12 @@ async function serve(req) {
   return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), { status, headers });
 }
 
+// ---------- running in the background, only when the person asked to be told about shared projects
+let tray = null; const later = process.argv.includes('--background') && cloud.wantsNotify(), joinArg = argv => argv.map(a => /^--join=([\w-]+)$/.exec(a)?.[1]).find(Boolean) || null;
+const tell = (ch, m) => { if (win && !win.isDestroyed()) win.webContents.send(ch, m); };
+/** Bring Inkreel up. With no window it starts afresh, so it also picks up any update. */
+function wake(sid, file) { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); if (sid) tell('cloud-join', sid); if (file) tell('open-file', file); return; } app.relaunch({ args: [...process.argv.slice(1).filter(a => !/^--(background|join=)/.test(a) && !isProject(a)), ...(sid ? ['--join=' + sid] : []), ...(file ? [file] : [])] }); app.exit(0); }
+function stayInTray() { tray ||= new Tray(nativeImage.createFromPath(path.join(__dirname, '../renderer/icon.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Inkreel: waiting for shared projects'); tray.on('click', () => wake()); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Inkreel', click: () => wake() }, { type: 'separator' }, { label: 'Quit', click: () => app.exit(0) }])); }
 function createWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
@@ -67,13 +73,13 @@ function createWindow() {
   win.on('close', e => { if (!forceClose) { e.preventDefault(); win.webContents.send('close-request'); } });
 }
 app.on('second-instance', (_e, argv) => {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.focus();
-  const f = argFile(argv); if (f) win.webContents.send('open-file', f);
+  if (!argv.includes('--background')) wake(joinArg(argv), argFile(argv));
 });
-app.whenReady().then(() => { nativeTheme.themeSource = 'light'; webSession.defaultSession.setPermissionRequestHandler((_wc, kind, reply, d) => reply(kind === 'media' ? !(d.mediaTypes || []).includes('video') : ['fullscreen', 'clipboard-sanitized-write'].includes(kind))); Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true }); createWindow(); });
-app.on('window-all-closed', () => app.quit());
+app.whenReady().then(() => { nativeTheme.themeSource = 'light'; webSession.defaultSession.setPermissionRequestHandler((_wc, kind, reply, d) => reply(kind === 'media' ? !(d.mediaTypes || []).includes('video') : ['fullscreen', 'clipboard-sanitized-write'].includes(kind))); Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true });
+  if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(process.execPath); // lets Windows show notifications under the Start menu entry
+  if (later) { stayInTray(); setTimeout(() => { app.emit('inkreel-good'); app.emit('inkreel-shown'); }); } else createWindow();
+  cloud.init({ send: (ch, m) => { if (later && ch === 'cloud-state' && m.ready && !m.user) return app.quit(); tell(ch, m); }, wake, windowOpen: () => !!win && !win.isDestroyed() }); });
+app.on('window-all-closed', () => { if (!tray) app.quit(); });
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e.message || String(e) }; } });
 
@@ -89,7 +95,7 @@ handle('boot', async () => {
   stale.sort((a, b) => b.time - a.time);
   for (const s of stale.slice(5)) await dropSession(path.join(sessionsDir(), s.id));
   session = newSession(); app.emit('inkreel-good');
-  return { notes: global.inkreelNotes || null, needsInstaller: global.inkreelNeedsInstaller || null, settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: require('../package.json').version };
+  return { join: joinArg(process.argv), notes: global.inkreelNotes || null, needsInstaller: global.inkreelNeedsInstaller || null, settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: require('../package.json').version };
 });
 handle('settings', s => writeSettings(s));
 handle('new', async () => { const old = session; session = newSession(); await dropSession(old); });
@@ -123,12 +129,19 @@ handle('save', async (json, files, out) => {
   await fsp.rm(path.join(session, 'project.json'), { force: true });
   return { path: out, name: path.basename(out, '.' + EXT) };
 });
+handle('save-copy', async (json, files, out) => { await saveProject(session, json, files, out); return { path: out, name: path.basename(out, '.' + EXT) }; });
+// Files for shared projects come from other people's computers, so only plain media names are accepted.
+const mediaPath = f => { if (typeof f !== 'string' || !/^[\w-]{1,80}\.\w{1,5}$/.test(f) || ![...IMG, ...AUD, ...VID].includes(f.split('.')[1].toLowerCase())) throw new Error('That file name is not allowed.'); return path.join(session, 'media', f); };
+handle('media-missing', files => files.filter(f => { try { return !fs.existsSync(mediaPath(f)); } catch { return false; } }));
+handle('media-size', async f => (await fsp.stat(mediaPath(f))).size);
+handle('media-read', async (f, at, n) => { const h = await fsp.open(mediaPath(f)); try { const b = Buffer.alloc(Math.min(n, 1 << 20)), r = await h.read(b, 0, b.length, at); return b.subarray(0, r.bytesRead); } finally { await h.close(); } });
+handle('media-write', async (f, buf, at, done) => { const p = mediaPath(f), b = Buffer.from(buf); if (at + b.length > 4e9) throw new Error('That file is too large.'); const part = p + '.part'; if (at === 0) await fsp.writeFile(part, b); else { if ((await fsp.stat(part)).size !== at) throw new Error('The file arrived out of order.'); await fsp.appendFile(part, b); } if (done) await fsp.rename(part, p); });
 handle('autosave', async (json, meta) => {
   const p = path.join(session, 'project.json');
   await fsp.writeFile(p + '.tmp', json); await fsp.rename(p + '.tmp', p);
   await fsp.writeFile(path.join(session, 'meta.json'), JSON.stringify(meta));
 });
-handle('close', async () => { forceClose = true; await dropSession(session); win.destroy(); });
+handle('close', async () => { forceClose = true; await cloud.unlive().catch(() => { }); await dropSession(session); if (cloud.stayOn()) stayInTray(); win.destroy(); win = null; });
 handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkreel#install'));
 handle('show-file', f => shell.showItemInFolder(f));
 
@@ -165,7 +178,7 @@ handle('import', async file => {
 // Splits a video into numbered JPEG frames so the animation editor can show exact frames.
 const framing = new Map();
 handle('frames', async (id, file, dur, fps, name) => {
-  id = path.basename(id);
+  if (!/^[\w-]{1,80}$/.test(id)) throw new Error('That item is not valid.');
   if (framing.has(id)) return framing.get(id);
   const dir = path.join(session, 'cache', id), done = path.join(dir, 'done.json');
   if (fs.existsSync(done)) return JSON.parse(fs.readFileSync(done, 'utf8'));
