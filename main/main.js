@@ -182,9 +182,6 @@ handle('frames', async (id, file, dur, fps, name) => {
   framing.set(id, job);
   return job;
 });
-// The page describes the menu bar; real Windows menus are built from it. Shortcuts are shown here but handled by the page.
-const menuItems = list => list.map(i => i.type === 'separator' ? i : { label: i.label, type: i.type || 'normal', checked: !!i.checked, enabled: i.enabled !== false, accelerator: i.key || undefined, registerAccelerator: false, submenu: i.submenu && menuItems(i.submenu), click: i.id ? () => win.webContents.send('menu', i.id) : undefined });
-ipcMain.on('menu', (_e, t) => { try { const m = Menu.buildFromTemplate(menuItems(t)); if (process.env.INKREEL_DATA) global.__menu = m; win.setMenu(m); } catch (e) { console.error(e); } });
 ipcMain.on('cancel-job', (_e, id) => ff.cancel(id));
 
 handle('export-start', async o => {
