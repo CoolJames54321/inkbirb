@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkreel, a cartoon maker for Windows</title>
+<meta name="description" content="Plan, draw, edit and add sound to a cartoon in one Windows program.">
+<meta property="og:title" content="Inkreel, a cartoon maker for Windows">
+<meta property="og:description" content="Plan, draw, edit and add sound to a cartoon in one Windows program.">
+<meta property="og:image" content="img/share.jpg">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="name" href="/"><img src="img/icon.png" alt="" width="38" height="38">Inkreel</a>
+  <a href="/download">Download</a>
+  <a class="src" href="https://github.com/CoolJames54321/inkreel">GitHub</a>
+</header>
+
+<div class="paper">
+  <div class="intro">
+    <h1>Make a cartoon on your PC</h1>
+    <p>Inkreel is a Windows program for making cartoons. The storyboard, the drawing, the editing and the sound are all in the same place.</p>
+    <a class="get" href="/download">Download for Windows</a>
+  </div>
+  <canvas id="flip" aria-label="A blue bird in red boots walking, drawn in 12 frames. You can draw on it."></canvas>
+</div>
+<div class="strip">
+  <button class="txt" id="play" type="button">Play</button>
+  <div class="frames" id="frames" role="group" aria-label="Frames"></div>
+  <div class="pens" role="group" aria-label="Pen color">
+    <button type="button" data-c="#1c1a17" style="--c:#1c1a17" aria-pressed="true" aria-label="Black"></button>
+    <button type="button" data-c="#c93624" style="--c:#c93624" aria-pressed="false" aria-label="Red"></button>
+    <button type="button" data-c="#ffffff" style="--c:#ffffff" aria-pressed="false" aria-label="White"></button>
+  </div>
+  <button class="txt" id="wipe" type="button" hidden>Wipe my drawing</button>
+  <p>Go on, give him a hat.</p>
+</div>
+
+<main>
+<section class="anim">
+  <div class="words">
+    <h2>Draw every frame, or only the ones that matter</h2>
+    <div>
+      <p>Onion skins show the drawings before and after the one you're on. There's a stabilizer for shaky lines, and the paint bucket can close small gaps in your outlines.</p>
+      <p>When you don't want to redraw an arm 40 times, make it a smart object, join it to the body at the shoulder and pose it. Inkreel fills in the frames between two poses, and you can bend the easing curve by hand.</p>
+    </div>
+  </div>
+  <div class="wide"><img class="shot" src="img/animation.webp" srcset="img/animation-small.webp 1200w, img/animation.webp 2400w" sizes="(max-width: 1400px) 100vw, 1400px" width="2400" height="1500" alt="The Animation tab with the bird on frame 4, onion skins in red and blue, and four layers in the timeline"></div>
+</section>
+
+<section class="board">
+  <h2>Work out the story before you animate it</h2>
+  <p>Put panels, notes and checklists anywhere on the board. Arrows decide the order, so you can press play and watch the whole thing as rough drawings.</p>
+  <img src="img/storyboard.webp" loading="lazy" width="1700" height="845" alt="A storyboard with four panels joined by arrows, a sticky note and a checklist">
+</section>
+
+<section class="voices">
+  <img src="img/voices.webp" loading="lazy" width="387" height="835" alt="The list of voices in the Audio tab">
+  <div>
+    <h2>Do all the voices yourself</h2>
+    <p>Record straight into a scene, then open the recording in the Audio tab to cut it, layer it or turn it into somebody else.</p>
+    <p class="list">Chipmunk, kid, giant, monster, robot, alien, ghost, telephone, old radio, megaphone, cave, big room, underwater, next room</p>
+  </div>
+</section>
+
+<section class="cut">
+  <h2>Cut it together and save an MP4</h2>
+  <p>Scenes go on the video timeline as they are. If you fix a drawing later, the video already has the fix. Add titles, transitions and sound, then export.</p>
+  <img class="shot" src="img/video.webp" loading="lazy" width="1800" height="1125" alt="The Video tab with three scenes, a title and two sound tracks on the timeline">
+</section>
+
+<section class="last">
+  <h2>It runs on Windows 10 and 11</h2>
+  <a class="get" href="/download">Download for Windows</a>
+</section>
+</main>
+
+<footer>
+  <span>Inkreel</span>
+  <a href="/download">Download</a>
+  <a href="https://github.com/CoolJames54321/inkreel">Source on GitHub</a>
+  <a href="https://github.com/CoolJames54321/inkreel/issues">Report a problem</a>
+</footer>
+<script src="bird.js"></script>
+<script src="flip.js"></script>
+</body>
+</html>

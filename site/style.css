@@ -1,0 +1,103 @@
+@font-face { font-family: Londrina; src: url(fonts/londrina-solid-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Londrina; src: url(fonts/londrina-solid-latin-900-normal.woff2) format("woff2"); font-weight: 900; font-display: swap; }
+@font-face { font-family: Karla; src: url(fonts/karla-latin-wght-normal.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+
+:root { --ink: #1c1a17; --folder: #ffd98c; --blue: #2c80be; --boot: #c93624; --sky: #cfe8f3; --edge: max(20px, calc((100vw - 1180px) / 2)); }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff; font: 18px/1.55 Karla, sans-serif; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: #1a5f94; text-underline-offset: 3px; }
+a:hover { color: var(--boot); }
+:focus-visible { outline: 3px solid var(--boot); outline-offset: 2px; }
+h1, h2 { font-family: Londrina, Impact, sans-serif; margin: 0; text-wrap: balance; }
+h1 { font-weight: 900; font-size: clamp(54px, 7.4vw, 104px); line-height: .92; }
+h2 { font-weight: 400; font-size: clamp(36px, 4.2vw, 54px); line-height: 1; }
+p { margin: 0 0 1em; max-width: 34em; }
+
+.top { background: #fff; padding: 12px var(--edge); display: flex; align-items: center; gap: 26px; position: relative; z-index: 2; }
+.top a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.top a:hover, .top a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; }
+.top .name { display: flex; align-items: center; gap: 10px; margin-right: auto; font: 900 30px/1 Londrina, Impact, sans-serif; }
+.top .name:hover { text-decoration: none; }
+.top .name img { width: 38px; }
+
+/* The band is one sheet of paper. Its bottom edge is the ground the bird walks on. */
+.paper { background: var(--folder); position: relative; height: 600px; }
+.paper canvas { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+.intro { position: absolute; left: var(--edge); top: 58px; width: min(560px, 46vw); pointer-events: none; z-index: 1; }
+.intro p { font-size: 21px; line-height: 1.42; margin: 22px 0 26px; max-width: 23em; }
+.intro a { pointer-events: auto; }
+.get { display: inline-block; background: var(--ink); color: #fff; font-weight: 700; font-size: 20px; line-height: 1.2; text-decoration: none; padding: 15px 22px 16px; }
+.get:hover { background: var(--boot); color: #fff; }
+.get + span { display: inline-block; margin-left: 16px; }
+
+.strip { padding: 14px var(--edge) 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.strip button { font: inherit; color: inherit; border-radius: 0; cursor: pointer; }
+.strip .txt { background: #fff; border: 2px solid var(--ink); padding: 4px 12px; font-weight: 700; min-width: 76px; }
+.strip .txt:hover { background: var(--folder); }
+.frames { display: flex; border: 2px solid var(--ink); }
+.frames button { width: 34px; height: 36px; padding: 0; border: 0; border-right: 1px solid var(--ink); background: #8fbfe0; font-size: 14px; line-height: 1; }
+.frames button:last-child { border-right: 0; }
+.frames button.marked { background: #f0a597; }
+.frames button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.pens { display: flex; gap: 6px; }
+.pens button { width: 32px; height: 32px; padding: 0; border: 2px solid var(--ink); background: var(--c); }
+.pens button[aria-pressed=true] { box-shadow: inset 0 0 0 3px #fff; }
+.strip p { margin: 0; }
+
+main section { padding: 0 var(--edge); }
+.anim { margin-top: 104px; }
+.anim .words { display: grid; grid-template-columns: 5fr 6fr; gap: 20px 60px; margin-bottom: 34px; }
+.anim .words div p:last-child { margin: 0; }
+.shot { border: 1px solid #8d8d8d; }
+.wide { margin: 0 calc(var(--edge) * -1); padding: 0 max(12px, calc((100vw - 1400px) / 2)); }
+
+.board { margin-top: 110px; background: var(--sky); padding-block: 72px 0 !important; display: grid; grid-template-columns: 1fr; }
+.board h2 { margin-bottom: 14px; }
+.board img { margin-top: 26px; width: 100%; }
+
+.voices { margin-top: 110px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 64px; align-items: start; }
+.voices img { width: 230px; border: 1px solid #8d8d8d; }
+.voices h2 { margin: 6px 0 16px; }
+.voices .list { font: 400 clamp(25px, 2.9vw, 36px)/1.22 Londrina, Impact, sans-serif; color: var(--blue); max-width: none; margin: 30px 0 0; }
+
+.cut { margin-top: 110px; }
+.cut h2 { margin-bottom: 14px; }
+.cut img { width: min(100%, 940px); margin: 26px 0 0 auto; }
+
+.last { margin-top: 100px !important; padding-bottom: 90px !important; }
+.last h2 { margin-bottom: 22px; }
+footer { border-top: 8px solid var(--ink); padding: 22px var(--edge) 34px; display: flex; flex-wrap: wrap; gap: 6px 28px; }
+footer span { margin-right: auto; }
+
+/* Download page */
+.dl { background: var(--folder); padding: 56px var(--edge) 60px; border-bottom: 9px solid var(--ink); }
+.dl h1 { margin-bottom: 26px; }
+.dl p { margin: 18px 0 0; }
+.steps { padding: 62px var(--edge) 20px !important; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 40px 80px; }
+.steps h2 { margin-bottom: 20px; }
+.steps ol { margin: 0; padding-left: 1.3em; }
+.steps li { margin-bottom: 18px; padding-left: 6px; }
+.steps li::marker { font: 900 26px Londrina, Impact, sans-serif; color: var(--boot); }
+.steps dl { margin: 0; }
+.steps dt { font-weight: 700; }
+.steps dd { margin: 0 0 16px; overflow-wrap: anywhere; }
+.steps dd small { font-size: 15px; }
+.walkoff { height: 210px; margin: 30px 0 -8px; }
+.walkoff canvas { width: 100%; height: 100%; display: block; }
+
+@media (max-width: 820px) {
+  body { font-size: 17px; }
+  .top { gap: 18px; }
+  .paper { height: auto; }
+  .paper canvas { position: static; height: 330px; }
+  .intro { position: static; width: auto; padding: 34px var(--edge) 0; }
+  .intro p { font-size: 19px; }
+  .get + span { display: block; margin: 10px 0 0; }
+  .frames { width: 100%; } .frames button { flex: 1; width: auto; }
+  .anim { margin-top: 72px; } .anim .words, .voices, .steps { grid-template-columns: 1fr; gap: 20px; }
+  .board, .voices, .cut { margin-top: 76px; }
+  .board { padding-top: 48px !important; }
+  .voices { grid-template-columns: 1fr; } .voices img { width: 230px; order: 2; }
+  .top .src { display: none; }
+}

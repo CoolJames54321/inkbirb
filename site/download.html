@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Inkreel</title>
+<meta name="description" content="Download Inkreel for Windows 10 and 11.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="name" href="/"><img src="img/icon.png" alt="" width="38" height="38">Inkreel</a>
+  <a href="/download" aria-current="page">Download</a>
+  <a class="src" href="https://github.com/CoolJames54321/inkreel">GitHub</a>
+</header>
+<main>
+<div class="dl">
+  <h1>Download Inkreel</h1>
+  <a class="get" href="https://github.com/CoolJames54321/inkreel/releases/download/v1.1.0/Inkreel.Setup.1.1.0.exe">Download the setup file</a><span>167 MB, Windows 10 or 11</span>
+  <p>There's no Mac, Linux or phone version.</p>
+</div>
+<section class="steps">
+  <div>
+    <h2>Installing it</h2>
+    <ol>
+      <li>Open <b>Inkreel.Setup.1.1.0.exe</b> from your Downloads folder.</li>
+      <li>Windows may say “Windows protected your PC”. It says that because the setup file isn't signed with a paid certificate. If you downloaded it from this page, click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>Pick a folder and install. You don't need to be an administrator.</li>
+      <li>Start Inkreel. It gets the newest version the first time it opens, and checks again each time after that.</li>
+    </ol>
+  </div>
+  <dl>
+    <dt>To remove it</dt>
+    <dd>Uninstall it from Installed apps in Windows Settings. Your .inkreel files stay where you saved them.</dd>
+    <dt>If something goes wrong</dt>
+    <dd><a href="https://github.com/CoolJames54321/inkreel/issues">Report it on GitHub</a></dd>
+    <dt>SHA-256 of the setup file</dt>
+    <dd><small>12c2d107f7d88ca2d85e8b3f5573647faea2c9d81387355f9505817e586562f7</small></dd>
+  </dl>
+</section>
+</main>
+<div class="walkoff"><canvas id="off" aria-hidden="true"></canvas></div>
+<footer>
+  <span>Inkreel</span>
+  <a href="/">Home</a>
+  <a href="https://github.com/CoolJames54321/inkreel">Source on GitHub</a>
+</footer>
+<script src="bird.js"></script>
+<script>
+(function () { var c = document.getElementById('off'), g = c.getContext('2d'); function draw() { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = r.width * d; c.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); Bird.draw(g, Bird.ground(9, r.width, r.height - 2, .29)); Bird.draw(g, Bird.frame(9, r.width * .8, r.height - 2, .29)); } window.addEventListener('resize', draw); draw(); })();
+</script>
+</body>
+</html>
