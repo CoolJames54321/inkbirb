@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkbirb</title>
+<meta name="description" content="Tell the person who makes Inkbirb what is broken or missing.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="name" href="/"><img src="img/icon.png" alt="" width="38" height="38">Inkbirb</a>
+  <a href="/download">Download</a>
+  <a href="/feedback" aria-current="page">Feedback</a>
+  <a class="src" href="https://github.com/CoolJames54321/inkbirb">GitHub</a>
+</header>
+<main>
+<div class="dl fb">
+  <h1>Tell me what to fix</h1>
+  <form id="fb">
+    <fieldset>
+      <legend>What is it?</legend>
+      <label><input type="radio" name="kind" value="bug" checked> Something's broken</label>
+      <label><input type="radio" name="kind" value="idea"> An idea</label>
+      <label><input type="radio" name="kind" value="other"> Something else</label>
+    </fieldset>
+    <label for="text">Your message</label>
+    <textarea id="text" name="text" rows="7" maxlength="4000" required></textarea>
+    <label for="contact">Email, only if you want a reply</label>
+    <input id="contact" name="contact" type="email" maxlength="200" autocomplete="email">
+    <input class="trap" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button class="get" type="submit">Send it</button>
+    <p id="say" role="status"></p>
+  </form>
+</div>
+</main>
+<footer>
+  <span>Inkbirb</span>
+  <a href="/">Home</a>
+  <a href="/download">Download</a>
+  <a href="https://github.com/CoolJames54321/inkbirb/issues">Report on GitHub instead</a>
+</footer>
+<script>
+document.getElementById('fb').onsubmit = async function (e) {
+  e.preventDefault(); var f = e.target, say = document.getElementById('say'), b = f.querySelector('button'); b.disabled = true; say.textContent = 'Sending...';
+  try {
+    var r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(f))) }), d = await r.json();
+    if (d.ok) { var done = document.createElement('p'); done.className = 'done'; done.tabIndex = -1; done.textContent = 'Sent. I read every one of these.'; f.replaceWith(done); done.focus(); return; }
+    say.textContent = d.error;
+  } catch (err) { say.textContent = 'It didn’t send. Check your connection and try again.'; }
+  b.disabled = false;
+};
+</script>
+</body>
+</html>
