@@ -37,8 +37,21 @@ export const EASES = {
 };
 const bezCache = new Map();
 export function ease(e, t, cv) {
+  if (e === 'custom' && Array.isArray(cv?.[0])) return curveAt(cv, t);
   if (e === 'custom' && cv) { const k = cv.join(); if (!bezCache.has(k)) bezCache.set(k, bez(...cv)); return bezCache.get(k)(t); }
   return (EASES[e] || EASES.linear)[1](t);
+}
+/** Height of a curve drawn through points [[x, y, corner]]. It never overshoots a point, so the shape is what was drawn. */
+const slopes = new WeakMap();
+export function curveAt(p, t) {
+  const n = p.length - 1; if (n < 1) return t; if (t <= 0) return p[0][1]; if (t >= 1) return p[n][1]; let S = slopes.get(p);
+  if (!S) { const d = [], m = []; for (let i = 0; i < n; i++) d[i] = (p[i + 1][1] - p[i][1]) / Math.max(1e-4, p[i + 1][0] - p[i][0]); for (let i = 0; i <= n; i++) { if (!i || i === n) { const a = d[i ? n - 1 : 0], b = d[i ? n - 2 : 1], h0 = i ? p[n][0] - p[n - 1][0] : p[1][0] - p[0][0], h1 = n > 1 ? (i ? p[n - 1][0] - p[n - 2][0] : p[2][0] - p[1][0]) : 0; let v = n > 1 ? ((2 * h0 + h1) * a - h0 * b) / Math.max(1e-4, h0 + h1) : a; if (v * a <= 0) v = 0; else if (Math.abs(v) > 3 * Math.abs(a)) v = 3 * a; m[i] = [v, v]; } else if (p[i][2]) m[i] = [d[i - 1], d[i]]; else { const a = d[i - 1], b = d[i], v = a * b <= 0 ? 0 : 2 * a * b / (a + b); m[i] = [v, v]; } } slopes.set(p, S = m); }
+  let i = 0; while (i < n - 1 && p[i + 1][0] <= t) i++; const [x0, y0] = p[i], [x1, y1] = p[i + 1], w = Math.max(1e-4, x1 - x0), u = (t - x0) / w, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * y0 + (u3 - 2 * u2 + u) * w * S[i][1] + (3 * u2 - 2 * u3) * y1 + (u3 - u2) * w * S[i + 1][0];
+}
+/** Points that draw nearly the same curve as a built-in easing, so any of them can be edited. */
+export function easePoints(e, cv) {
+  if (e === 'custom' && Array.isArray(cv?.[0])) return cv; if (e === 'linear' || e === 'hold' || !e) return [[0, 0], [1, 1]]; const F = t => ease(e, t, cv), sharp = e === 'bounce'; let p = [[0, 0], [1, 1]];
+  if (sharp) p = [[0, 0], [1 / 2.75, 1, 1], [1.5 / 2.75, .75], [2 / 2.75, 1, 1], [2.25 / 2.75, .9375], [2.5 / 2.75, 1, 1], [1, 1]]; while (p.length < (e === 'elastic' ? 14 : 12)) { let worst = .012, at = 0; const q = p; for (let i = 1; i < 200; i++) { const x = i / 200, d = Math.abs(curveAt(q, x) - F(x)); if (d > worst && !q.some(z => Math.abs(z[0] - x) < .02)) { worst = d; at = x; } } if (!at) break; p = [...p, [at, F(at)]].sort((a, b) => a[0] - b[0]); } return p.map(([x, y, c]) => c ? [round(x, 3), round(y, 3), 1] : [round(x, 3), round(y, 3)]);
 }
 // keys: sorted [{t, v, e, cv}] where e is the easing used when leaving that key
 export function keyVal(keys, t) {

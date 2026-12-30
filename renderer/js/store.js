@@ -3,7 +3,7 @@ import { uid } from './util.js';
 import { diff, apply, tidy } from './sync.js';
 setAutoFreeze(false);
 
-export const FOLDERS = [['f-drawing', 'Drawings', 'drawing'], ['f-scene', 'Scenes', 'scene'], ['f-audio', 'Audio', 'audio'], ['f-mix', 'Audio Clips', 'mix'], ['f-image', 'Images', 'image'], ['f-video', 'Videos', 'video']];
+export const FOLDERS = [['f-drawing', 'Drawings', 'drawing'], ['f-scene', 'Scenes', 'scene'], ['f-audio', 'Audio', 'audio'], ['f-mix', 'Audio Clips', 'mix'], ['f-smart', 'Smart Objects', 'smart'], ['f-image', 'Images', 'image'], ['f-video', 'Videos', 'video']];
 export const PALETTE = ['#000000', '#3d3a3f', '#7d7a80', '#c4c1c6', '#ffffff', '#5b2a1d', '#a3542f', '#e08e55', '#f5c79b', '#fbe6cf', '#8c1c2b', '#d8323c', '#f2726b', '#f7a531', '#ffd84a', '#1f5b3a', '#3f9b4b', '#97cf5a', '#1b3a73', '#2f77c9', '#74bdf0', '#4b2a75', '#8b55c4', '#e58ac0'];
 export function blankProject() {
   return {

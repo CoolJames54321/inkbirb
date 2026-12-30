@@ -1,17 +1,19 @@
 import { S, commit, on, addItem, itemName, uniqueName, quiet, FOLDERS } from './store.js';
 import { h, put, btn, icon, menu, ask, confirm, toast, dialog, select } from './ui.js';
-import { uid, mkCanvas, fmtTime, Sc } from './util.js';
+import { uid, mkCanvas, fmtTime, Sc, rectOf, union } from './util.js';
 import { cell } from './raster.js';
 import { pending, waiting, image, mediaUrl, peaks, actx, audioBuffer, settle } from './media.js';
 import { schedule } from './sequence.js';
 import { renderScene, createScene } from './scene.js';
+import { objectBox, isSmart } from './rig.js';
 import { fitMat } from './scene.js';
 
 export const nav = {}; // filled in by app.js: tab, openScene, openDrawing
 export let dnd = null; // what is being dragged inside the app: {items:[ids]} or {make:'panel'}
 export const setDnd = v => { dnd = v; document.body.classList.toggle('dragging', !!v); };
-export const TYPE_ICON = { drawing: 'image', scene: 'clapperboard', audio: 'audio-lines', image: 'image', video: 'film' };
+export const TYPE_ICON = { drawing: 'image', scene: 'clapperboard', smart: 'smart', audio: 'audio-lines', image: 'image', video: 'film' };
 
+const packBox = s => { let u = null; for (const l of s.layers.filter(isSmart)) { const r = rectOf(objectBox(s, l, 0), 0, 0, 1, 1); u = union(u, r); } return u ? { x: u.x, y: u.y, w: Math.max(1, u.x2 - u.x), h: Math.max(1, u.y2 - u.y) } : { x: 0, y: 0, w: s.w, h: s.h }; };
 const thumbs = new WeakMap(); let unfinished = false;
 /** Small preview canvas for a library item. */
 export function thumb(it, w = 104, hh = 62) {
@@ -19,6 +21,7 @@ export function thumb(it, w = 104, hh = 62) {
   const k = w + 'x' + hh; let m = thumbs.get(src); if (!m) thumbs.set(src, m = {}); if (m[k]) { const c = m[k].cloneNode(); c.getContext('2d').drawImage(m[k], 0, 0); return c; }
   const c = mkCanvas(w * 2, hh * 2), g = c.getContext('2d'); c.className = 'th'; c.style.width = w + 'px'; c.style.height = hh + 'px'; const W = c.width, H = c.height; let done = true;
   if (it.type === 'drawing') { const f = fitMat(src.w, src.h, W, H); g.setTransform(...f); if (src.bg) { g.fillStyle = src.bg; g.fillRect(0, 0, src.w, src.h); } const r = cell(src.objs, src.w, src.h); g.beginPath(); g.rect(0, 0, src.w, src.h); g.clip(); g.imageSmoothingQuality = 'high'; if (r) g.drawImage(r.c, r.x, r.y); done = !src.objs.some(o => o.t === 'i' && !image(o.asset)); }
+  else if (it.type === 'smart') { const s = { w: it.w, h: it.h, ow: it.w, oh: it.h, fps: 12, len: 1, bg: null, cam: { on: false, keys: [] }, layers: it.layers }, b = packBox(s), k = Math.min((W - 8) / b.w, (H - 8) / b.h); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); renderScene(g, s, 0, { base: [k, 0, 0, k, W / 2 - (b.x + b.w / 2) * k, H / 2 - (b.y + b.h / 2) * k], bg: false }); done = !pending.size; }
   else if (it.type === 'scene') { renderScene(g, src, 0, { base: fitMat(src.ow, src.oh, W, H), cam: true }); done = !pending.size; }
   else if (it.type === 'image') { const b = image(it.id); if (b) { const f = fitMat(b.width, b.height, W, H); g.setTransform(...f); g.drawImage(b, 0, 0); } else done = false; }
   else if (it.type === 'audio') { const p = peaks(it.id); if (p) { g.fillStyle = '#2f6b27'; const n = 60; for (let i = 0; i < n; i++) { let v = 0; for (let j = Math.floor(i / n * p.length); j < (i + 1) / n * p.length; j += 3) v = Math.max(v, p[j] || 0); const q = Math.max(2, v * H * .8); g.fillRect(i * W / n + 1, (H - q) / 2, W / n - 2, q); } } else done = false; }
@@ -42,7 +45,7 @@ export const acceptsDrop = e => !!dnd || [...(e.dataTransfer?.types || [])].incl
 
 export function usage(ids, p = S.p) {
   const has = x => ids.has(x); let n = 0; n += p.board.items.filter(i => has(i.asset) || (i.audio || []).some(a => has(a.asset))).length; n += p.video.clips.filter(c => has(c.asset)).length; if (has(p.reel.music)) n++; for (const m of Object.values(p.mixes)) n += m.clips.filter(c => has(c.asset)).length;
-  for (const s of Object.values(p.scenes)) for (const l of s.layers) { if (has(l.asset)) n++; for (const c of l.cells) for (const o of c.objs || []) if (o.t === 'i' && has(o.asset)) n++; } for (const d of Object.values(p.drawings)) for (const o of d.objs) if (o.t === 'i' && has(o.asset)) n++; return n;
+  for (const s of Object.values(p.scenes)) for (const l of s.layers) { if (has(l.asset)) n++; for (const c of l.cells) for (const o of c.objs || []) if (o.t === 'i' && has(o.asset)) n++; for (const c of l.draws || []) for (const o of c.objs) if (o.t === 'i' && has(o.asset)) n++; } for (const d of Object.values(p.drawings)) for (const o of d.objs) if (o.t === 'i' && has(o.asset)) n++; return n;
 }
 export async function deleteItems(list) {
   const ids = new Set(list), n = usage(ids), one = list.length === 1 ? `“${itemName(S.p.lib.items[list[0]])}”` : `${list.length} items`;
@@ -50,15 +53,15 @@ export async function deleteItems(list) {
   commit('Delete ' + one, d => {
     for (const id of ids) { delete d.lib.items[id]; delete d.scenes[id]; delete d.drawings[id]; }
     d.board.items = d.board.items.filter(i => !ids.has(i.asset)); const have = new Set(d.board.items.map(i => i.id)); d.board.items = d.board.items.filter(i => i.type !== 'arrow' || (have.has(i.from) && have.has(i.to))); for (const i of d.board.items) if (i.audio) i.audio = i.audio.filter(a => !ids.has(a.asset)); d.video.clips = d.video.clips.filter(c => !ids.has(c.asset)); if (ids.has(d.reel.music)) d.reel.music = null; for (const m of Object.values(d.mixes)) m.clips = m.clips.filter(c => !ids.has(c.asset));
-    for (const s of Object.values(d.scenes)) { s.layers = s.layers.filter(l => !ids.has(l.asset)); for (const l of s.layers) for (const c of l.cells) if (c.objs?.some(o => ids.has(o.asset))) c.objs = c.objs.filter(o => !ids.has(o.asset)); } for (const x of Object.values(d.drawings)) if (x.objs.some(o => ids.has(o.asset))) x.objs = x.objs.filter(o => !ids.has(o.asset));
+    for (const s of Object.values(d.scenes)) { s.layers = s.layers.filter(l => !ids.has(l.asset)); for (const l of s.layers) for (const c of [...l.cells, ...(l.draws || [])]) if (c.objs?.some(o => ids.has(o.asset))) c.objs = c.objs.filter(o => !ids.has(o.asset)); } for (const x of Object.values(d.drawings)) if (x.objs.some(o => ids.has(o.asset))) x.objs = x.objs.filter(o => !ids.has(o.asset));
     if (!d.scenes[d.activeScene]) d.activeScene = Object.keys(d.scenes)[0] || null;
   }); return true;
 }
 export async function renameItem(id) { const it = S.p.lib.items[id], n = await ask('Rename', itemName(it), 'Rename'); if (n) commit('Rename', d => { const t = it.type === 'scene' ? d.scenes[id] : it.type === 'drawing' ? d.drawings[id] : d.lib.items[id]; t.name = n; if (d.mixes[t.mix]) d.mixes[t.mix].name = n; }); }
 export function duplicateItem(id) {
-  const it = S.p.lib.items[id], nid = uid(it.type[0]); commit('Duplicate ' + itemName(it), d => { const k = it.type === 'scene' ? 'scenes' : 'drawings', src = S.p[k][id], c = JSON.parse(JSON.stringify(src)); c.id = nid; c.name = uniqueName(src.name, Object.values(S.p[k]).map(x => x.name)); if (k === 'scenes') c.layers.forEach(l => l.id = uid('l')); d[k][nid] = c; addItem(d, { id: nid, type: it.type }, it.folder); }); return nid;
+  const it = S.p.lib.items[id], nid = uid(it.type[0]); commit('Duplicate ' + itemName(it), d => { const k = it.type === 'scene' ? 'scenes' : 'drawings', src = S.p[k][id], c = JSON.parse(JSON.stringify(src)); c.id = nid; c.name = uniqueName(src.name, Object.values(S.p[k]).map(x => x.name)); if (k === 'scenes') { const m = new Map(c.layers.map(l => [l.id, uid('l')])); for (const l of c.layers) { l.id = m.get(l.id); if (l.parent) l.parent = m.get(l.parent) || null; if (l.folder) l.folder = m.get(l.folder) || null; } } d[k][nid] = c; addItem(d, { id: nid, type: it.type }, it.folder); }); return nid;
 }
-export function openItem(id, el) { const it = S.p.lib.items[id]; if (!it) return; if (it.type === 'scene') nav.openScene(id); else if (it.type === 'drawing') nav.openDrawing(id); else if (it.type === 'audio' && S.p.mixes[it.mix]) nav.openMix(it.mix); else if (it.type === 'audio') previewAudio(id, el && (v => el.classList.toggle('playing', v))); else viewMedia(it); }
+export function openItem(id, el) { const it = S.p.lib.items[id]; if (!it) return; if (it.type === 'smart') nav.placeObject(id); else if (it.type === 'scene') nav.openScene(id); else if (it.type === 'drawing') nav.openDrawing(id); else if (it.type === 'audio' && S.p.mixes[it.mix]) nav.openMix(it.mix); else if (it.type === 'audio') previewAudio(id, el && (v => el.classList.toggle('playing', v))); else viewMedia(it); }
 const viewMedia = it => dialog(it.name, b => { put(b, it.type === 'video' ? h('video.view', { src: mediaUrl(it.file), controls: true, autoplay: true }) : h('img.view', { src: mediaUrl(it.file), alt: it.name })); }, { width: 760, ok: '', cancel: 'Close' });
 
 export function libraryPanel() {

@@ -1,7 +1,7 @@
 {
   "name": "inkreel",
   "productName": "Inkreel",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Storyboard, animate and edit cartoons",
   "main": "main/boot.js",
   "author": "Inkreel",

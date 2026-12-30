@@ -32,7 +32,14 @@ const mix = (keys, f, ks) => {
 };
 export const layerTf = (l, f) => l.keys?.length ? mix(l.keys, f, Object.keys(TF)) : l.tf || TF;
 export const tfMat = (tf, w, h) => chain(T(w / 2 + tf.x, h / 2 + tf.y), Rot(tf.r), Sc(tf.sx, tf.sy), T(-w / 2, -h / 2));
-export const layerMat = (l, f, s) => tfMat(layerTf(l, f), s.w, s.h);
+export const layerById = (s, id) => id ? s.layers.find(l => l.id === id) || null : null;
+/** A layer's own movement, around its anchor (the middle of the canvas unless it has one). */
+export const ownMat = (l, f, s) => tfMat(layerTf(l, f), (l.ax ?? s.w / 2) * 2, (l.ay ?? s.h / 2) * 2);
+/** Layer to canvas, including every parent it is attached to. */
+export function layerMat(l, f, s) { let m = ownMat(l, f, s), p = layerById(s, l.parent), n = 0; while (p && n++ < 64) { m = mul(ownMat(p, f, s), m); p = layerById(s, p.parent); } return m; }
+export const shown = (s, l) => l.vis && (layerById(s, l.folder)?.vis ?? true), isLocked = (s, l) => !!(l.lock || layerById(s, l.folder)?.lock);
+/** The drawing a smart object shows at frame f, or null when it shows none. */
+export const smartDraw = (l, f) => { const c = cellAt(l, f); return c ? l.draws.find(d => d.id === c.d) || l.draws[0] || null : null; };
 export function matToTf(m, w, h) { const d = decompose(chain(T(-w / 2, -h / 2), m, T(w / 2, h / 2))); return { x: d.x, y: d.y, sx: d.sx, sy: d.sy, r: d.r }; }
 export const camDefault = s => ({ x: s.w / 2, y: s.h / 2, zoom: 1, r: 0 });
 export const camAt = (s, f) => s.cam.on && s.cam.keys.length ? mix(s.cam.keys, f, ['x', 'y', 'zoom', 'r']) : camDefault(s);
@@ -49,6 +56,7 @@ export function fitMat(cw, ch, w, h, mode = 'contain') { const k = mode === 'non
 /** Drawable content of a layer at frame f: {c,x,y,w,h,m?} */
 export function layerContent(s, l, f, playing) {
   if (l.type === 'draw') { const c = cellAt(l, f); return c && c.objs ? cell(c.objs, s.w, s.h) : null; }
+  if (l.type === 'smart') { const d = smartDraw(l, f); return d ? cell(d.objs, s.w, s.h) : null; }
   if (l.type === 'video') {
     const it = S.p.lib.items[l.asset]; if (!it) return null; const i = videoIndex(l, it, s.fps, f); if (i < 0) return null;
     const b = videoFrame(l.asset, i, playing ? 8 : 0); if (!b) return null;
@@ -72,18 +80,19 @@ export function renderScene(ctx, s, f, { base, cam = false, override = null, oni
   if (cam) { ctx.setTransform(...base); ctx.beginPath(); ctx.rect(0, 0, s.ow, s.oh); ctx.clip(); if (bg && s.bg) { ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.ow, s.oh); } }
   else if (bg && s.bg) { ctx.setTransform(...base); ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.w, s.h); }
   const put = (g, l, ff, r, alpha, blend = 'source-over') => {
-    const lt = layerTf(l, ff), a = alpha * (lt.o ?? 1); if (a <= 0) return;
-    g.setTransform(...mul(mul(matFor(l), tfMat(lt, s.w, s.h)), r.m || [1, 0, 0, 1, 0, 0])); g.imageSmoothingEnabled = smooth || l.type !== 'draw'; g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    const a = alpha * (layerTf(l, ff).o ?? 1); if (a <= 0) return;
+    g.setTransform(...mul(mul(matFor(l), layerMat(l, ff, s)), r.m || [1, 0, 0, 1, 0, 0])); g.imageSmoothingEnabled = smooth || l.type !== 'draw' || l.parent; g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   };
   const content = l => override && override.id === l.id ? override.r : layerContent(s, l, f, playing);
   for (let i = s.layers.length - 1; i >= 0; i--) {
-    const l = s.layers[i]; if (!l.vis || l.type === 'audio') continue;
+    const l = s.layers[i]; if (!shown(s, l) || l.type === 'audio' || l.type === 'folder') continue;
     if (onion && l.type === 'draw' && l.onion && (onion.all || onion.active === l.id)) for (const o of onionCells(l, f, onion, s.len)) { const r = cell(o.objs, s.w, s.h); if (r) put(ctx, l, o.f, { ...r, c: onion.tint ? tinted(r, o.color) : r.c }, o.a); }
+    if (onion?.smart?.has(l.id) && l.onion) for (const o of poseOnion(s, l, f, onion)) { const r = layerContent(s, l, o.f); if (r) put(ctx, l, o.f, { ...r, c: onion.tint ? tinted(r, o.color) : r.c }, o.a); }
     const r = content(l); if (!r) continue;
     if (l.clip) {
-      let j = i + 1; while (j < s.layers.length && (s.layers[j].clip || s.layers[j].type === 'audio')) j++;
+      let j = i + 1; while (j < s.layers.length && (s.layers[j].clip || ['audio', 'folder'].includes(s.layers[j].type))) j++;
       const under = s.layers[j]; if (under) {
-        const ur = under.vis ? content(under) : null; if (!ur) continue; const W = ctx.canvas.width, H = ctx.canvas.height;
+        const ur = shown(s, under) ? content(under) : null; if (!ur) continue; const W = ctx.canvas.width, H = ctx.canvas.height;
         const g = temp(0, W, H); put(g, l, f, r, 1); const g2 = temp(1, W, H); put(g2, under, f, ur, 1); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(g2.canvas, 0, 0); g.globalCompositeOperation = 'source-over';
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = l.op; ctx.globalCompositeOperation = l.blend; ctx.drawImage(g.canvas, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; continue;
       }
@@ -91,6 +100,11 @@ export function renderScene(ctx, s, f, { base, cam = false, override = null, oni
     put(ctx, l, f, r, l.op, l.blend);
   }
   ctx.restore();
+}
+/** Neighboring poses of a smart object, counting keyframes of anything it is attached to. */
+export function poseOnion(s, l, f, o) {
+  const fs = new Set(l.cells.map(c => c.f)); for (let p = l, n = 0; p && n++ < 64; p = layerById(s, p.parent)) for (const k of p.keys) fs.add(k.f); const a = [...fs].sort((x, y) => x - y), out = [], push = (g, k, n, color) => { if (g !== undefined && g >= 0 && g < s.len && g !== f) out.push({ f: g, k, color, a: o.op * (1 - (k - 1) / n * .75) }); };
+  const back = o.by === 'frames' ? Array.from({ length: o.before }, (_, i) => f - i - 1) : a.filter(x => x < f).reverse(), next = o.by === 'frames' ? Array.from({ length: o.after }, (_, i) => f + i + 1) : a.filter(x => x > f); for (let k = 1; k <= o.before; k++) push(back[k - 1], k, o.before, o.c1); for (let k = 1; k <= o.after; k++) push(next[k - 1], k, o.after, o.c2); return out.sort((x, y) => y.k - x.k);
 }
 /** Neighboring drawings shown as onion skins, farthest first. */
 export function onionCells(l, f, o, len) {
@@ -107,5 +121,5 @@ export function onionCells(l, f, o, len) {
   return out.sort((a, b) => b.k - a.k);
 }
 export const warmFrames = s => { for (const l of s.layers) if (l.type === 'video') ensureFrames(l.asset); };
-export const sceneAudio = s => s.layers.filter(l => l.type === 'audio' && l.vis).map(l => ({ asset: l.asset, at: l.start / s.fps, off: l.in, dur: l.out - l.in, rate: 1, gain: () => l.vol ?? 1 }))
-  .concat(s.layers.filter(l => l.type === 'video' && l.vis && l.sound && S.p.lib.items[l.asset]?.audio && !l.reverse).map(l => ({ asset: l.asset, at: l.start / s.fps, off: l.in, dur: (l.out - l.in) / l.speed, rate: l.speed, gain: () => l.vol ?? 1 })));
+export const sceneAudio = s => s.layers.filter(l => l.type === 'audio' && shown(s, l)).map(l => ({ asset: l.asset, at: l.start / s.fps, off: l.in, dur: l.out - l.in, rate: 1, gain: () => l.vol ?? 1 }))
+  .concat(s.layers.filter(l => l.type === 'video' && shown(s, l) && l.sound && S.p.lib.items[l.asset]?.audio && !l.reverse).map(l => ({ asset: l.asset, at: l.start / s.fps, off: l.in, dur: (l.out - l.in) / l.speed, rate: l.speed, gain: () => l.vol ?? 1 })));
