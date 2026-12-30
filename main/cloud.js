@@ -3,7 +3,7 @@
 const { app, shell, safeStorage, Notification, ipcMain } = require('electron');
 const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
 let cfg = null; try { cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'cloud-config.json'), 'utf8')); } catch { }
-const emu = !app.isPackaged && process.env.INKREEL_CLOUD ? JSON.parse(process.env.INKREEL_CLOUD) : null; if (emu) cfg = emu.cfg; // tests only
+const emu = !app.isPackaged && process.env.INKBIRB_CLOUD ? JSON.parse(process.env.INKBIRB_CLOUD) : null; if (emu) cfg = emu.cfg; // tests only
 let fb, auth, db, user = null, ready = false, send = () => { }, wake = () => { }, windowOpen = () => true, stops = [], watching = new Map(), room = null;
 const file = () => path.join(app.getPath('userData'), 'account.json'), read = () => { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return {}; } }, write = o => { fs.writeFileSync(file() + '.tmp', JSON.stringify({ ...read(), ...o })); fs.renameSync(file() + '.tmp', file()); };
 const sealed = () => safeStorage.isEncryptionAvailable();
@@ -23,7 +23,7 @@ function off() { for (const s of stops.splice(0)) s(); for (const s of watching.
 function follow() {
   off(); const seen = read().seen || {}; let first = true;
   stops.push(fb.onValue(R('.info/connected'), s => { state.online = !!s.val(); if (state.online && live) goLive(); changed(); }));
-  stops.push(fb.onValue(R('invites/' + ek(user.email)), s => { const now = s.val() || {}; for (const [sid, i] of Object.entries(now)) if (!state.invites[sid] && !(first && windowOpen()) && read().seen?.['i' + sid] !== i.at) { write({ seen: { ...read().seen, ['i' + sid]: i.at } }); note(`${i.fromName} invited you`, `Open Inkreel to join “${i.name}”.`, () => wake(null)); } first = false; state.invites = now; changed(); }, () => { }));
+  stops.push(fb.onValue(R('invites/' + ek(user.email)), s => { const now = s.val() || {}; for (const [sid, i] of Object.entries(now)) if (!state.invites[sid] && !(first && windowOpen()) && read().seen?.['i' + sid] !== i.at) { write({ seen: { ...read().seen, ['i' + sid]: i.at } }); note(`${i.fromName} invited you`, `Open Inkbirb to join “${i.name}”.`, () => wake(null)); } first = false; state.invites = now; changed(); }, () => { }));
   stops.push(fb.onValue(R('mine/' + user.uid), s => {
     const now = s.val() || {}; for (const [sid, stop] of watching) if (!now[sid]) { stop(); watching.delete(sid); delete state.shared[sid]; }
     for (const sid of Object.keys(now)) if (!watching.has(sid) && okId(sid)) { let prev = null; watching.set(sid, fb.onValue(R('projects/' + sid), p => {

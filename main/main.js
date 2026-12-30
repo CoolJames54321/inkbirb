@@ -4,15 +4,15 @@ const { Readable } = require('stream'), { execFile } = require('child_process');
 const { saveProject, openProject } = require('./project-file');
 const ff = require('./ffmpeg'), cloud = require('./cloud');
 
-const EXT = 'inkreel';
-if (process.env.INKREEL_DATA) app.setPath('userData', process.env.INKREEL_DATA);
+const EXT = 'inkbirb', OLD_EXT = 'inkreel'; // projects from before the app was renamed still open
+if (process.env.INKBIRB_DATA) app.setPath('userData', process.env.INKBIRB_DATA);
 if (!app.isReady()) protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const root = path.join(__dirname, '../renderer');
 const sessionsDir = () => path.join(app.getPath('userData'), 'sessions');
 let win, session = null, forceClose = false, encoder = null, encOut = null;
-const isProject = f => typeof f === 'string' && f.toLowerCase().endsWith('.' + EXT);
+const isProject = f => typeof f === 'string' && (f.toLowerCase().endsWith('.' + EXT) || f.toLowerCase().endsWith('.' + OLD_EXT));
 const argFile = argv => argv.slice(1).find(a => isProject(a) && fs.existsSync(a)) || null;
 
 function newSession() {
@@ -55,18 +55,18 @@ async function serve(req) {
 // ---------- running in the background, only when the person asked to be told about shared projects
 let tray = null; const later = process.argv.includes('--background') && cloud.wantsNotify(), joinArg = argv => argv.map(a => /^--join=([\w-]+)$/.exec(a)?.[1]).find(Boolean) || null;
 const tell = (ch, m) => { if (win && !win.isDestroyed()) win.webContents.send(ch, m); };
-/** Bring Inkreel up. With no window it starts afresh, so it also picks up any update. */
+/** Bring Inkbirb up. With no window it starts afresh, so it also picks up any update. */
 function wake(sid, file) { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); if (sid) tell('cloud-join', sid); if (file) tell('open-file', file); return; } app.relaunch({ args: [...process.argv.slice(1).filter(a => !/^--(background|join=)/.test(a) && !isProject(a)), ...(sid ? ['--join=' + sid] : []), ...(file ? [file] : [])] }); app.exit(0); }
-function stayInTray() { tray ||= new Tray(nativeImage.createFromPath(path.join(__dirname, '../renderer/icon.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Inkreel: waiting for shared projects'); tray.on('click', () => wake()); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Inkreel', click: () => wake() }, { type: 'separator' }, { label: 'Quit', click: () => app.exit(0) }])); }
+function stayInTray() { tray ||= new Tray(nativeImage.createFromPath(path.join(__dirname, '../renderer/icon.png')).resize({ width: 16, height: 16 })); tray.setToolTip('Inkbirb: waiting for shared projects'); tray.on('click', () => wake()); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Inkbirb', click: () => wake() }, { type: 'separator' }, { label: 'Quit', click: () => app.exit(0) }])); }
 function createWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
     width: Math.min(1600, width), height: Math.min(980, height), minWidth: 1080, minHeight: 640, show: false,
-    backgroundColor: '#f0f0f0', title: 'Inkreel', icon: path.join(__dirname, '../renderer/icon.png'),
+    backgroundColor: '#f0f0f0', title: 'Inkbirb', icon: path.join(__dirname, '../renderer/icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  win.once('ready-to-show', () => { if (!process.env.INKREEL_NOMAX) win.maximize(); win.show(); app.emit('inkreel-shown'); });
-  win.loadURL('app://inkreel/index.html');
+  win.once('ready-to-show', () => { if (!process.env.INKBIRB_NOMAX) win.maximize(); win.show(); app.emit('inkbirb-shown'); });
+  win.loadURL('app://inkbirb/index.html');
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('before-input-event', (e, i) => { if (i.key === 'F12' && i.control) win.webContents.toggleDevTools(); });
@@ -77,18 +77,18 @@ app.on('second-instance', (_e, argv) => {
 });
 app.whenReady().then(() => { nativeTheme.themeSource = 'light'; webSession.defaultSession.setPermissionRequestHandler((_wc, kind, reply, d) => reply(kind === 'media' ? !(d.mediaTypes || []).includes('video') : ['fullscreen', 'clipboard-sanitized-write'].includes(kind))); Menu.setApplicationMenu(null); protocol.handle('app', serve); fs.mkdirSync(sessionsDir(), { recursive: true });
   if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(process.execPath); // lets Windows show notifications under the Start menu entry
-  if (later) { stayInTray(); setTimeout(() => { app.emit('inkreel-good'); app.emit('inkreel-shown'); }); } else createWindow();
+  if (later) { stayInTray(); setTimeout(() => { app.emit('inkbirb-good'); app.emit('inkbirb-shown'); }); } else createWindow();
   cloud.init({ send: (ch, m) => { if (later && ch === 'cloud-state' && m.ready && !m.user) return app.quit(); tell(ch, m); }, wake, windowOpen: () => !!win && !win.isDestroyed() }); });
-/** Updates replace the program's files but not Inkreel.exe, so give an installed copy's shortcuts and project files the current icon. */
+/** Updates replace the program's files but not Inkbirb.exe, so give an installed copy's shortcuts and project files the current icon. */
 async function freshIcons() {
-  if (process.platform !== 'win32' || !app.isPackaged) return; const dir = path.dirname(process.execPath), ico = path.join(dir, 'icon.ico'); if (!fs.existsSync(path.join(dir, 'Uninstall Inkreel.exe'))) return;
+  if (process.platform !== 'win32' || !app.isPackaged) return; const dir = path.dirname(process.execPath), ico = path.join(dir, 'icon.ico'); if (!fs.existsSync(path.join(dir, 'Uninstall Inkbirb.exe'))) return;
   const data = await fsp.readFile(path.join(root, 'icon.ico')), old = await fsp.readFile(ico).catch(() => null), pins = path.join(app.getPath('appData'), 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar'); if (!old?.equals(data)) await fsp.writeFile(ico, data); let changed = !old?.equals(data);
-  for (const link of [path.join(app.getPath('desktop'), 'Inkreel.lnk'), path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs/Inkreel.lnk'), path.join(pins, 'Inkreel.lnk')]) {
+  for (const link of [path.join(app.getPath('desktop'), 'Inkbirb.lnk'), path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs/Inkbirb.lnk'), path.join(pins, 'Inkbirb.lnk')]) {
     try { if (!fs.existsSync(link)) continue; const l = shell.readShortcutLink(link); if (path.normalize(l.target).toLowerCase() !== process.execPath.toLowerCase() || l.icon?.toLowerCase() === ico.toLowerCase()) continue; shell.writeShortcutLink(link, 'update', { target: l.target, icon: ico, iconIndex: 0 }); changed = true; } catch (e) { console.warn('Shortcut icon:', e.message); }
   }
   if (changed) execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show'], { windowsHide: true }, () => { }); // makes Windows reload its saved icons
 }
-app.once('inkreel-shown', () => freshIcons().catch(e => console.warn('Icons:', e.message)));
+app.once('inkbirb-shown', () => freshIcons().catch(e => console.warn('Icons:', e.message)));
 app.on('window-all-closed', () => { if (!tray) app.quit(); });
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e.message || String(e) }; } });
@@ -104,20 +104,20 @@ handle('boot', async () => {
   }
   stale.sort((a, b) => b.time - a.time);
   for (const s of stale.slice(5)) await dropSession(path.join(sessionsDir(), s.id));
-  session = newSession(); app.emit('inkreel-good');
-  return { join: joinArg(process.argv), notes: global.inkreelNotes || null, needsInstaller: global.inkreelNeedsInstaller || null, settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: require('../package.json').version };
+  session = newSession(); app.emit('inkbirb-good');
+  return { join: joinArg(process.argv), notes: global.inkbirbNotes || null, needsInstaller: global.inkbirbNeedsInstaller || null, settings: readSettings(), recover: stale.slice(0, 1)[0] || null, open: argFile(process.argv), version: require('../package.json').version };
 });
 handle('settings', s => writeSettings(s));
 handle('new', async () => { const old = session; session = newSession(); await dropSession(old); });
 handle('open-dialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Open project', filters: [{ name: 'Inkreel project', extensions: [EXT] }], properties: ['openFile'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Open project', filters: [{ name: 'Inkbirb project', extensions: [EXT, OLD_EXT] }], properties: ['openFile'] });
   return r.canceled ? null : r.filePaths[0];
 });
 handle('open', async file => {
   const next = newSession();
   let json; try { json = await openProject(file, next); JSON.parse(json); } catch (e) { await dropSession(next); throw e; }
   const old = session; session = next; await dropSession(old);
-  return { json, path: file, name: path.basename(file, '.' + EXT) };
+  return { json, path: file, name: path.parse(file).name };
 });
 handle('recover', async id => {
   const dir = path.join(sessionsDir(), path.basename(id));
@@ -130,7 +130,7 @@ handle('discard-recovery', async () => { for (const d of await fsp.readdir(sessi
 handle('save-dialog', async (name, kind) => {
   const mp4 = kind === 'mp4', ext = mp4 ? 'mp4' : EXT;
   const safe = String(name || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-  const r = await dialog.showSaveDialog(win, { title: mp4 ? 'Export MP4' : 'Save project', defaultPath: path.join(app.getPath(mp4 ? 'videos' : 'documents'), safe + '.' + ext), filters: [{ name: mp4 ? 'MP4 video' : 'Inkreel project', extensions: [ext] }] });
+  const r = await dialog.showSaveDialog(win, { title: mp4 ? 'Export MP4' : 'Save project', defaultPath: path.join(app.getPath(mp4 ? 'videos' : 'documents'), safe + '.' + ext), filters: [{ name: mp4 ? 'MP4 video' : 'Inkbirb project', extensions: [ext] }] });
   if (r.canceled) return null;
   return r.filePath.toLowerCase().endsWith('.' + ext) ? r.filePath : r.filePath + '.' + ext;
 });
@@ -152,7 +152,7 @@ handle('autosave', async (json, meta) => {
   await fsp.writeFile(path.join(session, 'meta.json'), JSON.stringify(meta));
 });
 handle('close', async () => { forceClose = true; await cloud.unlive().catch(() => { }); await dropSession(session); if (cloud.stayOn()) stayInTray(); win.destroy(); win = null; });
-handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkreel#install'));
+handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkbirb#install'));
 handle('show-file', f => shell.showItemInFolder(f));
 
 const IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'], AUD = ['mp3', 'wav', 'ogg', 'opus', 'flac', 'm4a', 'aac', 'wma', 'aiff', 'aif'], VID = ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'wmv', 'mpg', 'mpeg', 'gif'];

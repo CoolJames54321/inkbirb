@@ -49,6 +49,6 @@ await K.press('ArrowRight');await K.press('ArrowRight');q=await an('Hand');await
 // play, onion
 await K.press(' ');await W(500);await K.press(' ');await W();
 // save and reopen
-await S(()=>{__app.S.path='/tmp/rig.inkreel'});await K.press('Control+s');await W(1200);const j=JSON.stringify((await R()).s);await S(()=>__app.openFile('/tmp/rig.inkreel'));await W(1500);ok(JSON.stringify((await R()).s)===j,'saves and reopens the same');
+await S(()=>{__app.S.path='/tmp/rig.inkbirb'});await K.press('Control+s');await W(1200);const j=JSON.stringify((await R()).s);await S(()=>__app.openFile('/tmp/rig.inkbirb'));await W(1500);ok(JSON.stringify((await R()).s)===j,'saves and reopens the same');
 await S(()=>__app.showTab('board'));await W(400);g('s14');await S(()=>__app.showTab('video'));await W(400);g('s15');
 console.log('errors',errs);console.log('fails',fails);app.process().kill();process.exit(fails?1:0)})().catch(e=>{console.error(e);process.exit(1)});

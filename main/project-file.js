@@ -1,7 +1,7 @@
-// .inkreel project files are a zip container: mimetype, project.json, media/*
+// .inkbirb project files are a zip container: mimetype, project.json, media/*
 const fs = require('fs'), path = require('path');
 const yazl = require('yazl'), yauzl = require('yauzl');
-const MIME = 'application/x-inkreel-project';
+const MIME = 'application/x-inkbirb-project';
 
 function saveProject(sessionDir, json, usedFiles, outPath) {
   return new Promise((resolve, reject) => {
@@ -26,7 +26,7 @@ function saveProject(sessionDir, json, usedFiles, outPath) {
 function openProject(file, sessionDir) {
   return new Promise((resolve, reject) => {
     yauzl.open(file, { lazyEntries: true }, (err, zip) => {
-      if (err) return reject(new Error('This file is not a valid Inkreel project.'));
+      if (err) return reject(new Error('This file is not a valid Inkbirb project.'));
       let json = null;
       const media = path.join(sessionDir, 'media');
       fs.mkdirSync(media, { recursive: true });
@@ -47,7 +47,7 @@ function openProject(file, sessionDir) {
           });
         } else next();
       });
-      zip.on('end', () => json ? resolve(json) : reject(new Error('This file is not a valid Inkreel project.')));
+      zip.on('end', () => json ? resolve(json) : reject(new Error('This file is not a valid Inkbirb project.')));
       zip.readEntry();
     });
   });

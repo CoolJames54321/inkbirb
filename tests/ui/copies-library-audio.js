@@ -31,7 +31,7 @@ const { start } = require('./launch.js'); let fails = 0; const ok = (c, m) => { 
   // older projects
   const old = await S(() => { const o = JSON.parse(JSON.stringify(__app.S.p)); o.lib.folders.splice(3, 0, { id: 'f-mix', name: 'Audio Clips', parent: null, auto: 'mix' }); Object.values(o.lib.items).find(i => i.type === 'audio').folder = 'f-mix'; const r = __app.read(JSON.stringify(o)); return [r.lib.folders.some(f => f.auto === 'mix'), Object.values(r.lib.items).find(i => i.type === 'audio').folder]; }); ok(!old[0] && old[1] === 'f-audio', 'Audio Clips from older projects move into Audio');
   // save, reopen, delete
-  await S(() => { __app.S.path = '/tmp/cla.inkreel'; }); await K.press('Control+s'); await W(1200); const j = JSON.stringify((await P()).lib); await S(() => __app.openFile('/tmp/cla.inkreel')); await W(1200); ok(JSON.stringify((await P()).lib) === j, 'saves and reopens the same');
+  await S(() => { __app.S.path = '/tmp/cla.inkbirb'; }); await K.press('Control+s'); await W(1200); const j = JSON.stringify((await P()).lib); await S(() => __app.openFile('/tmp/cla.inkbirb')); await W(1200); ok(JSON.stringify((await P()).lib) === j, 'saves and reopens the same');
   await S(async id => { (await import('./js/library.js')).deleteItems([id]); }, vid); await W(200); await p.locator('dialog .tb', { hasText: 'Delete' }).click(); await W(200); q = await P(); ok(!Object.values(q.lib.items).some(i => i.type === 'audio') && !Object.keys(q.mixes).length, 'deleting a sound removes its original and timeline too');
   console.log('errors', errs); console.log('fails', fails); app.process().kill(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); require('child_process').execSync('import -window root /tmp/nx.png'); process.exit(1); });

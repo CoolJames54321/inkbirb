@@ -62,7 +62,7 @@ export function dialog(title, build, { width = 420, ok = 'OK', cancel = 'Cancel'
 export const ask = (title, value = '', ok = 'OK') => dialog(title, b => { const i = h('input.in', { value, 'data-focus': true, 'aria-label': title, maxlength: '120' }); b.append(i); return () => i.value.trim() || undefined; }, { width: 360, ok });
 export const confirm = (title, text, ok = 'Delete', danger = true) => dialog(title, b => { b.append(h('p', null, text)); return () => true; }, { width: 400, ok, danger });
 /** The status bar shows short messages instead of pop-ups. */
-let msgTo; export function toast(text, kind = '') { clearTimeout(msgTo); if (kind === 'err') messageBox('Inkreel', text); const e = document.getElementById('hint'); if (!e) return; e.replaceChildren(icon(kind === 'err' ? 'warn' : 'check', 18), h('span.tn.msg', null, text)); msgTo = setTimeout(() => e.replaceChildren(), 5000); }
+let msgTo; export function toast(text, kind = '') { clearTimeout(msgTo); if (kind === 'err') messageBox('Inkbirb', text); const e = document.getElementById('hint'); if (!e) return; e.replaceChildren(icon(kind === 'err' ? 'warn' : 'check', 18), h('span.tn.msg', null, text)); msgTo = setTimeout(() => e.replaceChildren(), 5000); }
 export const messageBox = (title, text) => dialog(title, b => { b.append(h('div.mbox', null, icon('warn', 34), h('p', null, text))); return () => true; }, { width: 400, cancel: '' });
 export const group = (title, ...kids) => h('fieldset.gb', null, title && h('legend', null, title), ...kids);
 

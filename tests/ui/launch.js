@@ -2,5 +2,5 @@
 const ROOT = require('path').join(__dirname, '../..');
 const {_electron}=require(ROOT+'/node_modules/playwright-core');
 exports.start=async(args=[])=>{const fs=require('fs');const data=process.env.D||'/tmp/ikdata';if(!process.env.KEEP)fs.rmSync(data,{recursive:true,force:true});
-const app=await _electron.launch({executablePath:ROOT+'/node_modules/electron/dist/electron',args:['--no-sandbox',ROOT,...args],env:{...process.env,INKREEL_DATA:data,INKREEL_NOMAX:'1'}});
+const app=await _electron.launch({executablePath:ROOT+'/node_modules/electron/dist/electron',args:['--no-sandbox',ROOT,...args],env:{...process.env,INKBIRB_DATA:data,INKBIRB_NOMAX:'1'}});
 let p;for(let i=0;i<150&&!p;i++){p=app.windows().find(w=>w.url().startsWith('app://'));if(!p)await new Promise(r=>setTimeout(r,100))}const errs=[];p.on('console',m=>{if(['error','warning'].includes(m.type()))errs.push(m.text())});p.on('pageerror',e=>errs.push('PAGEERR '+e.stack));await p.waitForSelector('body.ready',{timeout:20000}).catch(()=>console.log('NOT READY'));await p.waitForTimeout(500);await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('app:')).setBounds({x:0,y:0,width:1600,height:1040}));await p.waitForTimeout(400);return{app,p,errs}};

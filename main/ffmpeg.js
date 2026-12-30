@@ -4,7 +4,7 @@ const path = require('path'), fs = require('fs');
 function ffmpegPath() {
   const packed = path.join(process.resourcesPath || '', 'ffmpeg.exe');
   if (process.platform === 'win32') return fs.existsSync(packed) ? packed : path.join(__dirname, '../vendor/win/ffmpeg.exe');
-  return process.env.INKREEL_FFMPEG || 'ffmpeg';
+  return process.env.INKBIRB_FFMPEG || 'ffmpeg';
 }
 const jobs = new Map();
 function run(args, { id, onTime } = {}) {

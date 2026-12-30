@@ -1,10 +1,10 @@
-# Inkreel
+# Inkbirb
 
 A Windows app for making cartoons: storyboard, animate and edit in one place, with a shared library.
 
 ## Install
 
-Run `Inkreel Setup.exe`. After that the app updates itself: each time it starts, it checks the `updates` branch of this repository for a newer version.
+[Download `Inkbirb-Setup.exe`](https://github.com/CoolJames54321/inkbirb/releases/latest/download/Inkbirb-Setup.exe) and run it. If you have Inkreel, which is what this app was called up to 1.7, the setup file replaces it. Your projects and settings stay. After that the app updates itself: each time it starts, it checks the `updates` branch of this repository for a newer version.
 
 ## Development
 

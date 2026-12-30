@@ -9,7 +9,7 @@ const { start } = require('./launch.js'), fs = require('fs'); let fails = 0; con
   await image(); await key('Control+v', 700); let q = await objs(); ok(q.length === 1 && q[0].join() === 'i,200,100', 'picture pasted into the drawing ' + js(q)); ok((await lib()).includes('Pasted image'), 'and saved in the library'); ok(await S(() => !!__app && T.col.tools.tool === 'select'), 'ready to move');
   await text('Hello there\nsecond line'); await key('Control+v', 700); q = await objs(); ok(q.length === 2 && q[1][0] === 'i' && q[1][1] > 300, 'text pasted into the drawing ' + js(q)); await p.screenshot({ path: '/tmp/paste.png' });
   // copy inside the app wins over older outside content, and the other way round
-  await key('Control+c'); await key('Control+v'); q = await objs(); ok(q.length === 3 && q[2][1] === q[1][1], 'copying inside Inkreel is pasted next ' + js(q)); await image(); await key('Control+v', 700); q = await objs(); ok(q.length === 4 && q[3][1] === 200, 'then a newer picture from outside ' + js(q));
+  await key('Control+c'); await key('Control+v'); q = await objs(); ok(q.length === 3 && q[2][1] === q[1][1], 'copying inside Inkbirb is pasted next ' + js(q)); await image(); await key('Control+v', 700); q = await objs(); ok(q.length === 4 && q[3][1] === 200, 'then a newer picture from outside ' + js(q));
   await text('<svg width="60" height="40"><rect width="60" height="40" fill="red"/></svg>'); await key('Control+v', 800); q = await objs(); ok(q.length === 5 && q[4].join() === 'i,60,40', 'SVG code becomes a picture ' + js(q));
   // text field keeps normal pasting
   await p.keyboard.press('Escape');

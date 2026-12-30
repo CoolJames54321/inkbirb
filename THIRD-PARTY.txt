@@ -1,4 +1,4 @@
-Inkreel includes these third-party components:
+Inkbirb includes these third-party components:
 Electron (MIT) https://www.electronjs.org
 FFmpeg 6.1.1 essentials build, run as a separate program (GPL v3) https://ffmpeg.org - source: https://github.com/FFmpeg/FFmpeg/tree/n6.1.1
 Lucide icons (ISC) https://lucide.dev

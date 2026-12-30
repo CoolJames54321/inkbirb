@@ -1,11 +1,11 @@
 // The Windows clipboard. Whatever was copied last is what gets pasted: when something is copied inside
-// Inkreel a marker goes on the clipboard, and copying anything in another app replaces that marker.
+// Inkbirb a marker goes on the clipboard, and copying anything in another app replaces that marker.
 import { S, commit, addItem, uniqueName, itemName } from './store.js';
 import { typing, modalOpen, toast } from './ui.js';
 import { importPaths } from './library.js';
 import { mkCanvas } from './util.js';
 
-const MARK = 'application/x-inkreel', EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
+const MARK = 'application/x-inkbirb', EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
 let marking = false;
 export function markCopy() { marking = true; document.execCommand('copy'); marking = false; }
 document.addEventListener('copy', e => { if (marking) { e.clipboardData.setData(MARK, '1'); e.preventDefault(); } });
@@ -34,7 +34,7 @@ export function initClip({ tab, open }) {
   window.addEventListener('paste', async e => {
     if (typing() || modalOpen()) return; e.preventDefault(); const d = e.clipboardData, files = [...d.files], text = d.getData('text/plain').replace(/\r\n?/g, '\n').trimEnd(), t = tab(); if (d.types.includes(MARK) || (!files.length && !text.trim())) { if (!inside() && !d.types.includes(MARK) && d.types.length) toast('This can’t be pasted here.'); return; }
     try {
-      const paths = files.map(f => window.native.pathFor(f)).filter(Boolean); if (paths.length) { const p = paths.find(x => x.toLowerCase().endsWith('.inkreel')); if (p) return open(p); const ids = await importPaths(paths); return ids.length && t.take(ids); }
+      const paths = files.map(f => window.native.pathFor(f)).filter(Boolean); if (paths.length) { const p = paths.find(x => /\.(inkbirb|inkreel)$/i.test(x)); if (p) return open(p); const ids = await importPaths(paths); return ids.length && t.take(ids); }
       const data = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,([\w+/=\s]+)$/.exec(text.trim()), pic = files.find(f => EXT[f.type]);
       if (data) { const id = await addPicture(Uint8Array.from(atob(data[2].replace(/\s/g, '')), c => c.charCodeAt(0)).buffer, data[1].replace('jpeg', 'jpg')); return id && t.take([id]); }
       if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text)) { const id = await addPicture(new TextEncoder().encode(/xmlns\s*=/.test(text) ? text : text.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"')).buffer, 'svg'); return id && t.take([id]); }

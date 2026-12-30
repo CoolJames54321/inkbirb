@@ -5,7 +5,7 @@ import { actx } from './media.js';
 import { mkCanvas, clamp } from './util.js';
 const RATE = 48000, MAX = 30 * 60; let R = null; // the open recorder
 export const recorderOpen = () => !!R, recorderKey = () => R?.main();
-const why = e => ({ NotAllowedError: 'Windows is not letting Inkreel use the microphone. Open Windows Settings, go to Privacy, then Microphone, and allow desktop apps to use it.', NotFoundError: 'No microphone was found. Plug one in and try again.', NotReadableError: 'The microphone could not be started. Another program may be using it.' }[e.name] || 'The microphone could not be started: ' + e.message);
+const why = e => ({ NotAllowedError: 'Windows is not letting Inkbirb use the microphone. Open Windows Settings, go to Privacy, then Microphone, and allow desktop apps to use it.', NotFoundError: 'No microphone was found. Plug one in and try again.', NotReadableError: 'The microphone could not be started. Another program may be using it.' }[e.name] || 'The microphone could not be started: ' + e.message);
 const wav = (x, a) => { const n = x.length, d = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => { for (let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); }; s(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, a, true); d.setUint32(28, a * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, 'data'); d.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, clamp(x[i], -1, 1) * 32767, true); return d.buffer; };
 const clock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 

@@ -1,10 +1,10 @@
 {
-  "name": "inkreel",
-  "productName": "Inkreel",
-  "version": "1.7.1",
+  "name": "inkbirb",
+  "productName": "Inkbirb",
+  "version": "1.8.0",
   "description": "Storyboard, animate and edit cartoons",
   "main": "main/boot.js",
-  "author": "Inkreel",
+  "author": "Inkbirb",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron ."
@@ -27,8 +27,8 @@
     "resedit": "^3.1.1"
   },
   "build": {
-    "appId": "app.inkreel.desktop",
-    "productName": "Inkreel",
+    "appId": "app.inkbirb.desktop",
+    "productName": "Inkbirb",
     "electronVersion": "45.8.2",
     "files": [
       "main/**",
@@ -53,9 +53,9 @@
     },
     "fileAssociations": [
       {
-        "ext": "inkreel",
-        "name": "Inkreel Project",
-        "description": "Inkreel Project",
+        "ext": "inkbirb",
+        "name": "Inkbirb Project",
+        "description": "Inkbirb Project",
         "icon": "build/icon.ico"
       }
     ],
@@ -80,12 +80,12 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Inkreel Setup.${ext}",
+      "artifactName": "Inkbirb-Setup.${ext}",
       "createDesktopShortcut": true
     },
     "portable": {
-      "artifactName": "Inkreel Portable.${ext}"
+      "artifactName": "Inkbirb-Portable.${ext}"
     }
   },
-  "updateFeed": "https://raw.githubusercontent.com/CoolJames54321/inkreel/updates/latest.json"
+  "updateFeed": "https://raw.githubusercontent.com/CoolJames54321/inkbirb/updates/latest.json"
 }
