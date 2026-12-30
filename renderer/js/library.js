@@ -118,6 +118,10 @@ export function libraryPanel() {
     list.scrollTop = top;
   }
   list.onkeydown = async e => { if (e.key === 'Delete' && st.sel.size) { e.stopPropagation(); if (await deleteItems([...st.sel])) st.sel.clear(); } if (e.key === 'F2' && st.sel.size === 1) renameItem([...st.sel][0]); };
+  // While something inside a folder is dragged, a strip at the bottom offers the main library, so it works even when the list is full
+  const strip = h('div.lib-m', null, icon('folder-open', 14), 'Move to the main library'); target(strip, null); el.append(strip);
+  el.addEventListener('dragstart', () => setTimeout(() => { const F = new Map(S.p.lib.folders.map(x => [x.id, x])), a = dnd; el.classList.toggle('moving', !!a && !a.make && (a.folder ? F.has(F.get(a.folder)?.parent) : !!a.items?.some(i => F.has(S.p.lib.items[i]?.folder)))); }), true); for (const n of ['dragend', 'drop']) window.addEventListener(n, () => el.classList.remove('moving'), true);
+  el.oncontextmenu = e => { if (!e.target.closest('input')) emptyMenu(e); };
   target(list, null); list.oncontextmenu = e => emptyMenu(e); list.addEventListener('pointerdown', e => { if (e.target === list || e.target.classList.contains('tiles')) { st.sel = new Set(); for (const x of list.querySelectorAll('.on[data-id]')) x.classList.remove('on'); } });
   el.ondragover = e => { if (acceptsDrop(e) && !dnd) { e.preventDefault(); el.classList.add('drop'); } }; el.ondragleave = () => el.classList.remove('drop'); el.ondrop = e => { el.classList.remove('drop'); if (!dnd) { e.preventDefault(); e.stopPropagation(); droppedItems(e); } };
   let to, sig; on(why => { const s = [S.p.lib, S.p.scenes, S.p.drawings]; if (why !== 'media' && sig && s.every((x, i) => x === sig[i])) return; const fast = !sig || s[0] !== sig[0]; sig = s; clearTimeout(to); if (why === 'media' && !unfinished) return; if (fast && why !== 'media') draw(); else later(400); }); draw(); return el;
