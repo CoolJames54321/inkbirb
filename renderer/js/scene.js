@@ -26,11 +26,13 @@ export function createScene(o = {}) {
 }
 export const cellIdx = (l, f) => { let r = -1; for (let i = 0; i < l.cells.length && l.cells[i].f <= f; i++) r = i; return r; };
 export const cellAt = (l, f) => l.cells[cellIdx(l, f)] || null;
-const mix = (keys, f, ks) => {
+const wrap = r => r - Math.round(r / (2 * Math.PI)) * 2 * Math.PI;
+/** Values between keyframes. With short, turning takes the shortest way round unless the next key is marked as a full turn. */
+const mix = (keys, f, ks, short) => {
   if (f <= keys[0].f) return keys[0]; const n = keys.length; if (f >= keys[n - 1].f) return keys[n - 1];
-  let i = 0; while (i < n - 2 && keys[i + 1].f <= f) i++; const a = keys[i], b = keys[i + 1], t = ease(a.e, (f - a.f) / (b.f - a.f), a.cv), o = {}; for (const k of ks) o[k] = lerp(a[k], b[k], t); return o;
+  let i = 0; while (i < n - 2 && keys[i + 1].f <= f) i++; const a = keys[i], b = keys[i + 1], t = ease(a.e, (f - a.f) / (b.f - a.f), a.cv), o = {}; for (const k of ks) o[k] = lerp(a[k], k === 'r' && short && !b.turn ? a.r + wrap(b.r - a.r) : b[k], t); return o;
 };
-export const layerTf = (l, f) => l.keys?.length ? mix(l.keys, f, Object.keys(TF)) : l.tf || TF;
+export const layerTf = (l, f) => l.keys?.length ? mix(l.keys, f, Object.keys(TF), l.type === 'smart') : l.tf || TF;
 export const tfMat = (tf, w, h) => chain(T(w / 2 + tf.x, h / 2 + tf.y), Rot(tf.r), Sc(tf.sx, tf.sy), T(-w / 2, -h / 2));
 export const layerById = (s, id) => id ? s.layers.find(l => l.id === id) || null : null;
 /** A layer's own movement, around its anchor (the middle of the canvas unless it has one). */

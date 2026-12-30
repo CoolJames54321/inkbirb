@@ -24,13 +24,16 @@ export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
   for (const l of ls) { const B = objectBox(s, l, f), [u, v] = pt(inv(B), x, y), A = Math.abs(B[0] * B[3] - B[1] * B[2]); if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && A < area) { best = l; area = A; } } return best;
 }
 
-const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI, pose = t => Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]]));
+export const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI, pose = t => Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]]));
 /** Position, scale and rotation inside a parent that put a layer at world matrix W. */
 export const toLocal = (s, l, W, PW) => { const [ax, ay] = anchorOf(s, l); return matToTf(mul(inv(PW), W), ax * 2, ay * 2); };
 /** Set part of a pose at frame f. With key, a keyframe is always made; otherwise only when the layer already has some. */
-export function setPose(l, f, tf, key) {
-  if (!l.keys.length && !key) { l.tf = { ...TF, ...l.tf, ...tf }; return; } const k = l.keys.find(k => k.f === f); if (k) return void Object.assign(k, tf);
-  const now = pose(layerTf(l, f)), prev = l.keys.filter(k => k.f < f).pop(); l.keys.push({ f, ...now, e: prev?.e === 'hold' ? 'hold' : 'linear', ...tf }); l.keys.sort((a, b) => a.f - b.f);
+export function setPose(l, f, tf, key, typed) {
+  if (!l.keys.length && !key) { l.tf = { ...TF, ...l.tf, ...tf }; return; } const now = pose(layerTf(l, f)), prev = l.keys.filter(k => k.f < f).pop(), next = l.keys.find(k => k.f > f); let k = l.keys.find(k => k.f === f);
+  if (!k) { k = { f, ...now, e: prev?.e === 'hold' ? 'hold' : 'linear' }; if (next?.turn && prev && Math.abs(now.r - prev.r) > Math.PI) k.turn = true; l.keys.push(k); l.keys.sort((a, b) => a.f - b.f); }
+  Object.assign(k, tf); if (tf.r === undefined) return; const old = now.r;
+  if (typed) { if (prev && Math.abs(k.r - prev.r) > Math.PI + 1e-6) k.turn = true; else delete k.turn; return; } // a typed angle is used as it is, so 360 is a full turn
+  k.r = near(k.r, prev ? prev.r : next && !next.turn ? next.r : old); delete k.turn; if (next && !next.turn && Math.abs(next.r - old) <= Math.PI + 1e-6) { const add = near(next.r, k.r) - next.r; if (add) for (const q of l.keys) if (q.f > f) q.r += add; }
 }
 /** Move the anchor without moving the drawing on any keyframe. */
 export function moveAnchor(l, ax, ay, ox = l.ax, oy = l.ay) { const fix = t => { const c = Math.cos(t.r), q = Math.sin(t.r), dx = ax - ox, dy = ay - oy; t.x += -dx + c * t.sx * dx - q * t.sy * dy; t.y += -dy + q * t.sx * dx + c * t.sy * dy; }; l.tf = { ...TF, ...l.tf }; fix(l.tf); l.keys = l.keys.map(k => { const n = { ...k }; fix(n); return n; }); l.ax = ax; l.ay = ay; }

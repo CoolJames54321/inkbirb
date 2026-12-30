@@ -37,7 +37,9 @@ const sc=await p.locator('.anim .tl-sc,.tl.rigs .tl-sc').first().boundingBox(),p
 // folders
 await p.locator(`.lh.fold .b[aria-label="Close folder"]`).click();await W();ok(await p.locator('.lh').count()===5,'folder closes: rows '+await p.locator('.lh').count());g('s11');await p.locator(`.lh.fold .b[aria-label="Open folder"]`).click();await W();
 // save rig and place in second scene
-await p.locator(`.lh[data-id="${L('Body').id}"] .tn`).click({button:'right'});await W();g('s12');await K.press('Escape');r=await R();const it=r.lib.find(i=>i.type==='smart'&&i.name==='Body');ok(it.layers.length===4&&r.lib.filter(i=>i.name==='Body').length===1,'the library copy of the body got the arm by itself: '+it.layers.map(l=>l.name));
+await p.locator(`.lh[data-id="${L('Body').id}"] .tn`).click({button:'right'});await W();g('s12');await K.press('Escape');r=await R();const one=r.lib.filter(i=>i.type==='smart');ok(one.length===4&&one.every(i=>i.layers.length===1&&!i.layers[0].parent),'library copies stay single objects after attaching');
+await p.evaluate(id=>__app.animState().kit.place(id),one.find(i=>i.name==='Body').id);await W(300);r=await R();ok(r.s.layers.filter(l=>l.type==='smart').length===5,'placing one brings only that object');await K.press('Control+z');await W();r=await R();
+await p.locator(`.lh[data-id="${L('Body').id}"] .tn`).click({button:'right'});await p.locator('.mi',{hasText:'with attached parts'}).click();await W(200);r=await R();const it=r.lib.find(i=>i.rig);ok(it.layers.length===4&&r.lib.filter(i=>i.type==='smart').length===5,'the whole rig can be saved on purpose');
 await p.evaluate(id=>__app.animState().kit.place(id),it.id);await W(400);r=await R();const cp=r.s.layers.filter(l=>l.type==='smart');ok(cp.length===8&&new Set(cp.map(l=>l.id)).size===8&&cp.filter(l=>l.link).length===4&&cp.every(l=>!l.parent||cp.some(x=>x.id===l.parent)),'placed as a linked copy');g('s13');
 await K.press('Control+z');await W();
 // delete parent keeps children in place
