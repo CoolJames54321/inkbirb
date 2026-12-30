@@ -3,6 +3,7 @@ import { mul, inv, pt, ID, union, clamp, mkCanvas } from './util.js';
 import { layerTf, layerMat, layerById, matToTf, smartDraw, layerContent, shown, TF } from './scene.js';
 import { objBox } from './raster.js';
 import { boxOf } from './transform.js';
+import { riggedBox } from './bones.js';
 
 let probe = null;
 export const isSmart = l => l?.type === 'smart';
@@ -15,7 +16,7 @@ export const rigOf = (s, l) => subtree(s, (ancestors(s, l).pop() || l).id);
 export const anchorOf = (s, l) => [l.ax ?? s.w / 2, l.ay ?? s.h / 2];
 export const anchorAt = (s, l, f) => pt(layerMat(l, f, s), ...anchorOf(s, l));
 /** Area covered by the drawing a smart object shows, in its own space. */
-export function boundsOf(s, l, f) { let u = null; for (const o of smartDraw(l, f)?.objs || []) u = union(u, objBox(o)); if (u && u.x2 - u.x > .5) return u; const [x, y] = anchorOf(s, l); return { x: x - 40, y: y - 40, x2: x + 40, y2: y + 40 }; }
+export function boundsOf(s, l, f) { let u = riggedBox(l, smartDraw(l, f)?.objs, f, x => layerTf(l, x), s.w, s.h); if (u) return u; for (const o of smartDraw(l, f)?.objs || []) u = union(u, objBox(o)); if (u && u.x2 - u.x > .5) return u; const [x, y] = anchorOf(s, l); return { x: x - 40, y: y - 40, x2: x + 40, y2: y + 40 }; }
 export const objectBox = (s, l, f) => mul(layerMat(l, f, s), boxOf(boundsOf(s, l, f)));
 /** The smart object under a canvas point: drawn pixels first, then the smallest box, so outlines can be clicked inside. */
 export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
@@ -24,7 +25,7 @@ export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
   for (const l of ls) { const B = objectBox(s, l, f), [u, v] = pt(inv(B), x, y), A = Math.abs(B[0] * B[3] - B[1] * B[2]); if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && A < area) { best = l; area = A; } } return best;
 }
 
-export const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI, pose = t => Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]]));
+export const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI, pose = t => ({ ...Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]])), ...(t.b && { b: t.b }) });
 /** Position, scale and rotation inside a parent that put a layer at world matrix W. */
 export const toLocal = (s, l, W, PW) => { const [ax, ay] = anchorOf(s, l); return matToTf(mul(inv(PW), W), ax * 2, ay * 2); };
 /** Set part of a pose at frame f. With key, a keyframe is always made; otherwise only when the layer already has some. */
