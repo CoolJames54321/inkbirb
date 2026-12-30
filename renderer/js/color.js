@@ -5,7 +5,7 @@ import { hex2rgb, rgb2hex, rgb2hsv, hsv2rgb, clamp, mkCanvas } from './util.js';
 const saved = (() => { try { return JSON.parse(localStorage.getItem('tools')) || {}; } catch { return {}; } })();
 export const tools = {
   tool: 'pixel', color: '#000000', prev: '#ffffff', recent: [], ...saved,
-  set: { pixel: { size: 4, op: 100, smooth: 30 }, brush: { size: 28, fade: 50, op: 100, smooth: 30 }, eraser: { size: 28, fade: 0, hard: true, op: 100, smooth: 10 }, fill: { tol: 40, gap: 0, all: true }, shape: { size: 4, solid: false, soft: false }, select: { mode: 'area' }, ...(saved.set || {}) }
+  set: { pixel: { size: 4, op: 100, smooth: 30 }, brush: { size: 28, fade: 50, op: 100, smooth: 30 }, eraser: { size: 28, fade: 0, hard: true, op: 100, smooth: 10 }, fill: { tol: 40, gap: 0, all: true, erase: false }, shape: { size: 4, solid: false, soft: false }, select: { mode: 'area', all: false }, ...(saved.set || {}) }
 };
 tools.tool = 'pixel';
 const subs = new Set(); let hsv = rgb2hsv(...hex2rgb(tools.color));

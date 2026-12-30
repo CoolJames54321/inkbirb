@@ -152,6 +152,8 @@ handle('import-dialog', async kind => {
   return r.canceled ? [] : r.filePaths;
 });
 handle('record-save', async (buf, dur) => { const id = 'm' + crypto.randomBytes(6).toString('hex'), file = id + '.wav'; await fsp.writeFile(path.join(session, 'media', file), Buffer.from(buf)); return { id, type: 'audio', name: 'Recording', file, dur }; });
+handle('paste-image', async (buf, ext) => { if (!IMG.includes(ext)) throw new Error('This kind of picture can’t be pasted.'); const id = 'm' + crypto.randomBytes(6).toString('hex'), file = `${id}.${ext}`; await fsp.writeFile(path.join(session, 'media', file), Buffer.from(buf)); return { id, type: 'image', name: 'Pasted image', file }; });
+handle('paste', () => win.webContents.paste());
 handle('import', async file => {
   const ext = path.extname(file).slice(1).toLowerCase(), name = path.basename(file, path.extname(file));
   const id = 'm' + crypto.randomBytes(6).toString('hex'), dst = e => path.join(session, 'media', `${id}.${e}`);

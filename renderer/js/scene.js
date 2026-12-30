@@ -90,7 +90,8 @@ export function renderScene(ctx, s, f, { base, cam = false, override = null, oni
     if (crisp) { const q = r.objs && crispCell(r.objs, M, g.canvas.width, g.canvas.height, playing); if (q) { r = q; M = [1, 0, 0, 1, 0, 0]; } else if (q === null) return; g.imageSmoothingEnabled = !r.objs && !enlarged(M); }
     g.setTransform(...M); g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   };
-  const content = l => override && override.id === l.id ? override.r : layerContent(s, l, f, playing);
+  const content = l => override?.get(l.id) || layerContent(s, l, f, playing); // override: layer id -> what to show instead
+
   for (let i = s.layers.length - 1; i >= 0; i--) {
     const l = s.layers[i]; if (only ? l.id !== only : !shown(s, l) || l.type === 'audio' || l.type === 'folder') continue;
     if (onion && l.type === 'draw' && l.onion && (onion.all || onion.active === l.id)) for (const o of onionCells(l, f, onion, s.len)) { const r = cell(o.objs, s.w, s.h); if (r) put(ctx, l, o.f, { ...r, c: onion.tint ? tinted(r, o.color) : r.c }, o.a); }

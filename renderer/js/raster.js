@@ -138,6 +138,7 @@ function applyCuts(g, o, b, cuts) {
   for (const k of cuts) {
     const m = mul(o.m, k.m);
     if (k.k === 'e') { g.globalCompositeOperation = 'destination-out'; strokeInto(g, b.x, b.y, w, h, k, m, '#000000'); }
+    else if (k.k === 'r') { g.globalCompositeOperation = 'destination-out'; g.setTransform(...mul([1, 0, 0, 1, -b.x, -b.y], m)); g.imageSmoothingEnabled = false; g.drawImage(fillCanvas({ w: k.w, h: k.h, rle: k.rle, color: '#000000' }), k.x, k.y); g.setTransform(1, 0, 0, 1, 0, 0); }
     else {
       g.globalCompositeOperation = k.k === 'x' ? 'destination-out' : 'destination-in';
       const p = mapPts(m, k.poly); g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i] - b.x, p[i + 1] - b.y); g.closePath(); g.fillStyle = '#000'; g.fill();

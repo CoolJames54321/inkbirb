@@ -8,6 +8,7 @@ import { hitBox, dragBox, drawBox, boxOf } from './transform.js';
 import { endMerge, S } from './store.js';
 import { rebase } from './sync.js';
 import { live as peers } from './live.js';
+import { markCopy, pasteNow } from './clip.js';
 
 export const TOOLS = [['pixel', 'pen-line', 'Pixel pen', 'P'], ['brush', 'brush', 'Fade brush', 'B'], ['eraser', 'eraser', 'Eraser', 'E'], ['fill', 'paint-bucket', 'Fill', 'G'], ['pick', 'pipette', 'Color picker', 'I'], ['select', 'square-dashed-mouse-pointer', 'Select and transform', 'V'], ['line', 'slash', 'Line', 'L'], ['rect', 'square', 'Rectangle', 'R'], ['ellipse', 'circle', 'Ellipse', 'O'], ['hand', 'hand', 'Pan view', 'H'], ['link', 'link', 'Attach: drag from one smart object to the one that should carry it', 'A']];
 export const SEL_MODES = { area: ['square-dashed', 'Area'], lasso: ['lasso', 'Lasso'], object: ['spline', 'Items'], layer: ['layers', 'Layer'] };
@@ -43,7 +44,7 @@ export class Painter {
 
   // ---- live content while a tool is being dragged
   override() {
-    const L = this.live; if (!L) return null; const [w, hh] = this.host.size(), l = limits(w, hh), W = l.x2 - l.x, H = l.y2 - l.y;
+    const L = this.live; if (!L) return null; if (L.parts) return new Map(L.parts.map(({ id, M, runs }, i) => [id, this.moving(i, runs, chain(inv(M), L.D, M))])); const [w, hh] = this.host.size(), l = limits(w, hh), W = l.x2 - l.x, H = l.y2 - l.y;
     if (!this.lc || this.lc.width !== W || this.lc.height !== H) { this.lc = mkCanvas(W, H); this.lcFor = null; } const g = this.lc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     const out = { c: this.lc, x: l.x, y: l.y, w: W, h: H }, r = L.flush?.(), base = this.host.objs(); let clipped = false;
     if (L.flush && this.lcFor === L && this.lcBase === base) { if (!r) return out; g.save(); g.beginPath(); g.rect(...r); g.clip(); g.clearRect(...r); clipped = true; } else g.clearRect(0, 0, W, H); // only repaint what changed
@@ -52,6 +53,11 @@ export class Painter {
     if (L.runs) for (const r of L.runs) { g.setTransform(1, 0, 0, 1, -l.x, -l.y); if (r.sel) g.transform(...L.D); g.imageSmoothingEnabled = true; put(cell(r.objs, w, hh)); }
     else { put(cell(this.host.objs() || [], w, hh)); if (L.c) { if (L.erase) g.globalCompositeOperation = 'destination-out'; g.globalAlpha = L.op; g.drawImage(L.c, L.x, L.y); } }
     if (clipped) g.restore(); return out;
+  }
+  /** One layer's strokes while a selection across layers is dragged. D is the move in that layer's own space. */
+  moving(i, runs, D) {
+    const [w, hh] = this.host.size(), l = limits(w, hh), W = l.x2 - l.x, H = l.y2 - l.y, a = this.lcs ||= []; if (a[i]?.width !== W || a[i].height !== H) a[i] = mkCanvas(W, H); const c = a[i], g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    for (const r of runs) { g.setTransform(1, 0, 0, 1, -l.x, -l.y); if (r.sel) g.transform(...D); const q = cell(r.objs, w, hh); if (q) g.drawImage(q.c, q.x, q.y); } return { c, x: l.x, y: l.y, w: W, h: H };
   }
   guides(g) {
     const [w, hh] = this.host.viewSize?.() || this.host.size(), { z, x, y } = this.view, W = w * z, H = hh * z, o = S.settings.overlays || {}; g.lineWidth = 1; g.strokeStyle = '#000'; g.strokeRect(Math.round(x) - .5, Math.round(y) - .5, Math.round(W) + 1, Math.round(H) + 1);
@@ -152,11 +158,20 @@ export class Painter {
       else this.append({ t: 's', pts: pts.map(v => round(v, 1)), size: o.size, hard: !o.soft, fade: 0, color, op: 1 }, label); this.redraw();
     });
   }
+  /** Erase what a fill would have covered. Color goes right up to and under the lines around it, and those lines are kept whole. */
+  eraseFill(objs, img, x, y, o) {
+    const [w, hh] = this.host.size(), tight = flood(img, x, y, { tol: o.tol, gap: o.gap, grow: 0 }), wide = tight && flood(img, x, y, { tol: o.tol, gap: o.gap, grow: 2 }); if (!wide) return; const on = objAt(objs, x + .5, y + .5, w, hh, 0); if (!on) return toast('There is nothing here to erase on this layer.'); let changed = false;
+    const next = objs.map(q => {
+      const r = q === on || (q.t === 'f' && on.t === 'f') ? wide : tight, R = rasterObj(q, w, hh); if (!R || R.wait) return q; const ax = Math.max(R.x, r.x), ay = Math.max(R.y, r.y), aw = Math.min(R.x + R.w, r.x + r.w) - ax, ah = Math.min(R.y + R.h, r.y + r.h) - ay; if (aw <= 0 || ah <= 0) return q;
+      const d = R.c.getContext('2d').getImageData(ax - R.x, ay - R.y, aw, ah).data; let hit = false; for (let j = 0; j < ah && !hit; j++) for (let i = 0; i < aw; i++) if (d[(j * aw + i) * 4 + 3] && r.area[(j + ay) * w + i + ax]) { hit = true; break; } if (!hit) return q;
+      changed = true; const n = { ...q, cuts: [...(q.cuts || []), { k: 'r', x: r.x, y: r.y, w: r.w, h: r.h, rle: r.rle, m: inv(q.m) }] }; deriveCut(q, n); return isBlank(n, w, hh) ? null : n;
+    }).filter(Boolean); if (changed) this.host.setObjs('Erase fill', next); this.redraw();
+  }
   fill(e) {
-    const [w, hh] = this.host.size(), o = tools.set.fill, p = this.toLayer(e), x = Math.floor(p[0]), y = Math.floor(p[1]); if (x < 0 || y < 0 || x >= w || y >= hh) return;
+    const [w, hh] = this.host.size(), o = tools.set.fill, p = this.toLayer(e), x = Math.floor(p[0]), y = Math.floor(p[1]); if (x < 0 || y < 0 || x >= w || y >= hh) return; if (o.erase && !this.host.objs()?.length) return toast('There is nothing here to erase on this layer.');
     if (this.host.objs() === null && !this.host.begin?.('fill')) return; const c = mkCanvas(w, hh), g = c.getContext('2d', { willReadFrequently: true }), objs = this.host.objs() || [], own = cell(objs, w, hh);
     if (o.all) { g.setTransform(...inv(this.host.layerMat())); g.drawImage(this.host.flat(), 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); } else if (own) g.drawImage(own.c, own.x, own.y);
-    let empty = true; if (own) { const d = own.c.getContext('2d'); if (x >= own.x && y >= own.y && x < own.x + own.w && y < own.y + own.h) empty = d.getImageData(x - own.x, y - own.y, 1, 1).data[3] < 128; }
+    if (o.erase) return this.eraseFill(objs, g.getImageData(0, 0, w, hh), x, y, o); let empty = true; if (own) { const d = own.c.getContext('2d'); if (x >= own.x && y >= own.y && x < own.x + own.w && y < own.y + own.h) empty = d.getImageData(x - own.x, y - own.y, 1, 1).data[3] < 128; }
     const r = flood(g.getImageData(0, 0, w, hh), x, y, { tol: o.tol, gap: o.gap, grow: empty ? 2 : 1 }); if (!r) return; delete r.area;
     this.append({ t: 'f', ...r, color: tools.color, op: 1 }, 'Fill', empty); usedColor(tools.color); this.redraw(); // fills on empty areas go under the lines
   }
@@ -193,7 +208,9 @@ export class Painter {
       if (mode !== 'object') hit.snap = true;
       return drag(e, ev => {
         const q = this.toLayer(ev); if (!moved && Math.hypot(q[0] - s[0], q[1] - s[1]) * this.view.z < 2) return;
-        if (!moved) { moved = true; objs = this.float(); if (ev.altKey && hit.type === 'move') { const ids = new Set(); objs = objs.flatMap(o => { if (!this.sel.ids.has(o.id)) return [o]; const n = { ...o, id: uid('o') }; ids.add(n.id); return [o, n]; }); this.sel = { ...this.sel, ids }; hit.dup = true; } const runs = []; for (const o of objs) { const k = this.sel.ids.has(o.id), l = runs[runs.length - 1]; if (l && l.sel === k) l.objs.push(o); else runs.push({ sel: k, objs: [o] }); } this.live = { runs, D }; }
+        if (!moved) { moved = true; objs = this.float(); if (ev.altKey && hit.type === 'move') { const ids = new Set(); objs = objs.flatMap(o => { if (!this.sel.ids.has(o.id)) return [o]; const n = { ...o, id: uid('o') }; ids.add(n.id); return [o, n]; }); this.sel = { ...this.sel, ids }; hit.dup = true; } const split = (list, is) => { const runs = []; for (const o of list) { const k = is(o), l = runs[runs.length - 1]; if (l && l.sel === k) l.objs.push(o); else runs.push({ sel: k, objs: [o] }); } return runs; }, on = o => this.sel.ids.has(o.id);
+          if (this.host.many?.()) { const by = new Map(); for (const o of objs) by.has(o._l) ? by.get(o._l).push(o) : by.set(o._l, [o]); this.live = { parts: this.host.many().filter(l => by.get(l.id)?.some(on)).map(l => { const list = by.get(l.id), own = this.host.part(list).get(l.id), sel = new Set(own.filter((_, i) => on(list[i]))); return { id: l.id, M: this.host.matOf(l), runs: split(own, o => sel.has(o)) }; }), D }; }
+          else this.live = { runs: split(objs, on), D }; }
         B = dragBox(B0, hit, s, q, { shift: ev.shiftKey, alt: ev.altKey && !hit.dup }); D = mul(B, inv(B0)); this.live.D = D; this.sel = { ...this.sel, B, poly: null }; this.redraw();
       }, ev => {
         this.live = null; if (!moved) { if (mode === 'object') { const o = objAt(before, ...p, ...this.host.size()); if (o) this.selectIds([o.id]); } return; }
@@ -215,8 +232,8 @@ export class Painter {
   edit(label, fn) { if (!this.sel) return false; const objs = this.float(), ids = this.sel.ids; if (!ids.size) { this.deselect(); return true; } this.host.setObjs(label, objs.map(o => ids.has(o.id) ? fn(o) : o).filter(Boolean)); this.resync(true); if (this.sel) this.sel.key = this.host.key(); this.redraw(); return true; }
   warp(label, D) { const [cx, cy] = pt(this.sel.B, .5, .5), M = chain(T(cx, cy), D, T(-cx, -cy)); return this.edit(label, o => ({ ...o, m: mul(M, o.m) })); }
   remove() { return this.edit('Delete selection', () => null); }
-  copy() { if (!this.sel) return false; const s = this.sel, all = this.host.copyArea?.(s); if (all) clipboard = Object.assign(all, { page: true }); else { const objs = this.float(), ids = this.sel.ids; clipboard = objs.filter(o => ids.has(o.id)); this.sel = s; } this.host.copied?.(); if (clipboard.length) toast(clipboard.length === 1 ? 'Copied 1 item' : `Copied ${clipboard.length} items`); else toast('There is nothing in the selection.'); return true; }
-  paste(objs = clipboard, label = 'Paste') { if (!objs?.length) return false; this.host.beforePaste?.(); if (objs.page) { const I = inv(this.host.layerMat()); objs = objs.map(o => ({ ...o, m: mul(I, o.m) })); } const why = this.host.block?.(); if (why) { toast(why); return true; } if (this.host.objs() === null && !this.host.begin?.('paste')) return true; const gm = new Map(), n = objs.map(o => ({ ...o, id: uid('o'), g: (o.g || []).map(g => gm.get(g) || (gm.set(g, uid('g')), gm.get(g))) })); this.host.setObjs(label, [...(this.host.objs() || []), ...n]); setTools({ tool: 'select' }); if (tools.set.select.mode === 'layer') setOpt('select', { mode: 'object' }); this.selectIds(n.map(o => o.id)); if (this.sel) this.sel.key = this.host.key(); this.redraw(); return true; }
+  copy(own) { if (!this.sel) return false; if (!own) markCopy(); const s = this.sel, all = this.host.copyArea?.(s); if (all) clipboard = Object.assign(all, { page: true }); else { const objs = this.float(), ids = this.sel.ids; clipboard = Object.assign(objs.filter(o => ids.has(o.id)), { page: !!this.host.many?.() }); this.sel = s; } this.host.copied?.(); if (clipboard.length) toast(clipboard.length === 1 ? 'Copied 1 item' : `Copied ${clipboard.length} items`); else toast('There is nothing in the selection.'); return true; }
+  paste(objs = clipboard, label = 'Paste') { if (!objs?.length) return false; if (tools.set.select.all && this.host.many) { setTools({ tool: 'select' }); if (tools.set.select.mode === 'layer') setOpt('select', { mode: 'object' }); } this.host.beforePaste?.(); if (objs.page) { const I = inv(this.host.layerMat()); objs = objs.map(o => ({ ...o, m: mul(I, o.m) })); } const why = this.host.block?.(); if (why) { toast(why); return true; } if (this.host.objs() === null && !this.host.begin?.('paste')) return true; const gm = new Map(), many = !!this.host.many?.(), n = objs.map(({ _l, ...o }) => ({ ...o, ...(many && _l && { _l }), id: uid('o'), g: (o.g || []).map(g => gm.get(g) || (gm.set(g, uid('g')), gm.get(g))) })); this.host.setObjs(label, [...(this.host.objs() || []), ...n]); setTools({ tool: 'select' }); if (tools.set.select.mode === 'layer') setOpt('select', { mode: 'object' }); this.selectIds(n.map(o => o.id)); if (this.sel) this.sel.key = this.host.key(); this.redraw(); return true; }
   selectAll() { setTools({ tool: 'select' }); if (tools.set.select.mode === 'layer') setOpt('select', { mode: 'object' }); this.selectIds((this.host.objs() || []).map(o => o.id)); if (this.sel) this.sel.key = this.host.key(); }
   group() {
     if (!this.sel) return; const objs = this.float(), ids = this.sel.ids; if (!ids.size) return this.deselect(); const g = uid('g'), last = objs.reduce((r, o, i) => ids.has(o.id) ? i : r, -1);
@@ -228,13 +245,13 @@ export class Painter {
   context(e) {
     if (this.host.context?.(e)) return;
     if (tools.tool !== 'select') return; const s = this.sel, grouped = s?.ids && (this.host.objs() || []).some(o => s.ids.has(o.id) && o.g?.length);
-    menu(e, [{ label: 'Cut', key: 'Ctrl+X', disabled: !s, on: () => { this.copy(); this.remove(); } }, { label: 'Copy', key: 'Ctrl+C', disabled: !s, on: () => this.copy() }, { label: 'Paste', key: 'Ctrl+V', disabled: !clipboard?.length && !this.host.canPaste?.(), on: () => this.host.paste?.() || this.paste() }, { label: 'Delete', key: 'Del', disabled: !s, on: () => this.remove() }, '-',
+    menu(e, [{ label: 'Cut', key: 'Ctrl+X', disabled: !s, on: () => { this.copy(); this.remove(); } }, { label: 'Copy', key: 'Ctrl+C', disabled: !s, on: () => this.copy() }, { label: 'Paste', key: 'Ctrl+V', on: pasteNow }, { label: 'Delete', key: 'Del', disabled: !s, on: () => this.remove() }, '-',
     { label: 'Group', icon: 'group', key: 'Ctrl+G', disabled: !s, on: () => this.group() }, { label: 'Ungroup', icon: 'ungroup', key: 'Ctrl+Shift+G', disabled: !grouped, on: () => this.ungroup() }, '-', { label: 'Bring to front', disabled: !s, on: () => this.order(1) }, { label: 'Send to back', disabled: !s, on: () => this.order(-1) }, { label: 'Recolor with current color', disabled: !s, on: () => this.edit('Recolor', o => o.t === 'i' ? o : ({ ...o, color: tools.color })) }, ...(this.host.menu?.() || [])]);
   }
   key(e) {
     const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (k === ' ' && !e.repeat) { this.space = true; this.panned = false; this.spaceAt = performance.now(); this.cursor(); return true; } if (k === ' ') return true;
-    if (c) { if (k === 'c') return this.copy(); if (k === 'x') { if (this.copy()) return this.remove(); return false; } if (k === 'v') return this.paste(); if (k === 'd' && this.sel) { this.copy(); return this.paste(clipboard, 'Duplicate'); } if (k === 'a') { this.selectAll(); return true; } if (k === 'g') { e.shiftKey ? this.ungroup() : this.group(); return true; } if (k === '0') { this.fit(); return true; } if (k === '1') { this.zoomTo(1); return true; } if (k === '=' || k === '+') { this.zoomTo(this.view.z * 1.25); return true; } if (k === '-') { this.zoomTo(this.view.z / 1.25); return true; } return false; }
+    if (c) { if (k === 'c') return this.copy(); if (k === 'x') { if (this.copy()) return this.remove(); return false; } if (k === 'v') return this.paste(); if (k === 'd' && this.sel) { this.copy(true); return this.paste(clipboard, 'Duplicate'); } if (k === 'a') { this.selectAll(); return true; } if (k === 'g') { e.shiftKey ? this.ungroup() : this.group(); return true; } if (k === '0') { this.fit(); return true; } if (k === '1') { this.zoomTo(1); return true; } if (k === '=' || k === '+') { this.zoomTo(this.view.z * 1.25); return true; } if (k === '-') { this.zoomTo(this.view.z / 1.25); return true; } return false; }
     if ((k === 'delete' || k === 'backspace') && this.sel) return this.remove(); if (k === 'escape' && this.sel) { this.deselect(); return true; } if (k === 'enter' && this.sel) { this.deselect(); return true; }
     if (this.sel && k.startsWith('arrow')) { const n = e.shiftKey ? 10 : 1, d = { arrowleft: [-n, 0], arrowright: [n, 0], arrowup: [0, -n], arrowdown: [0, n] }[k]; this.warp('Nudge', T(...d)); return true; }
     if (e.altKey) return false; const t = TOOLS.find(t => t[3].toLowerCase() === k); if (t) { setTools({ tool: t[0] }); return true; } if (k === 'x') { swapColors(); return true; }
@@ -252,15 +269,16 @@ export function optionsBar(painter, layerMode) {
   const el = h('div.opts'), size = (id, max = 500) => num({ label: 'Width', value: tools.set[id].size, min: 1, max, curve: 2.2, unit: 'px', on: v => setOpt(id, { size: v }) }), N = (id, key, label, max = 100, unit = '%', min = 0) => num({ label, value: tools.set[id][key], min, max, unit, on: v => setOpt(id, { [key]: v }) });
   let shown = '';
   const draw = force => {
-    const t = tools.tool, P = painter(), s = P?.sel, grouped = !!s?.ids && (P.host.objs() || []).some(o => s.ids.has(o.id) && o.g?.length), sig = [t, tools.set.select.mode, !!s, grouped, tools.set.eraser.hard, tools.set.shape.solid, layerMode()].join(); if (!force && sig === shown) { for (const n of el.children) n.sync?.(); return; } shown = sig; const c = [];
+    const t = tools.tool, P = painter(), s = P?.sel, grouped = !!s?.ids && (P.host.objs() || []).some(o => s.ids.has(o.id) && o.g?.length), sig = [t, tools.set.select.mode, !!s, grouped, tools.set.eraser.hard, tools.set.shape.solid, layerMode(), tools.set.select.all, P?.host.inside].join(); if (!force && sig === shown) { for (const n of el.children) n.sync?.(); return; } shown = sig; const c = [];
     if (t === 'pixel') c.push(size('pixel'), N('pixel', 'op', 'Opacity', 100, '%', 1), N('pixel', 'smooth', 'Stabilizer'));
     if (t === 'brush') c.push(size('brush'), N('brush', 'fade', 'Fade'), N('brush', 'op', 'Opacity', 100, '%', 1), N('brush', 'smooth', 'Stabilizer'));
     if (t === 'eraser') c.push(size('eraser'), row('Edge', select({ hard: 'Pixel (hard)', soft: 'Fade (soft)' }, tools.set.eraser.hard ? 'hard' : 'soft', v => setOpt('eraser', { hard: v === 'hard' }), 'Eraser edge')), !tools.set.eraser.hard && N('eraser', 'fade', 'Fade'), N('eraser', 'smooth', 'Stabilizer'));
-    if (t === 'fill') c.push(N('fill', 'tol', 'Tolerance', 200, ''), N('fill', 'gap', 'Close gaps', 40, 'px'), check('Use lines from all layers', tools.set.fill.all, v => setOpt('fill', { all: v })));
+    if (t === 'fill') c.push(check('Erase', !!tools.set.fill.erase, v => setOpt('fill', { erase: v }), 'Clicking an area erases it from this layer instead of filling it'), N('fill', 'tol', 'Tolerance', 200, ''), N('fill', 'gap', 'Close gaps', 40, 'px'), check('Use lines from all layers', tools.set.fill.all, v => setOpt('fill', { all: v })));
     if (['line', 'rect', 'ellipse'].includes(t)) c.push(size('shape'), t !== 'line' && check('Filled', tools.set.shape.solid, v => setOpt('shape', { solid: v })), check('Smooth edges', tools.set.shape.soft, v => setOpt('shape', { soft: v })));
     if (t === 'select') {
       c.push(h('div.modes', null, Object.entries(SEL_MODES).filter(([k]) => k !== 'layer' || layerMode()).map(([k, [ic, l]]) => h('button', { type: 'button', class: tools.set.select.mode === k ? 'on' : '', title: { area: 'Select a rectangular area', lasso: 'Select a freehand area', object: 'Item selection: click strokes to select them as objects', layer: 'Move, scale and rotate the whole layer' }[k], onpointerdown: () => { P.deselect(); setOpt('select', { mode: k }); } }, icon(ic, 18), h('span', null, l)))));
-      const D = { size: 18 }; if (s) c.push(layerMode() && h('button.tb', { type: 'button', title: 'Turn the selection into an object you can click, pose and attach (Ctrl+J)', onclick: () => swap?.make?.() }, icon('smart', 15), 'Make Smart Object'), h('div.bs.wrap', null, btn('group', 'Group', () => P.group(), { key: 'Ctrl+G', ...D }), grouped && btn('ungroup', 'Ungroup', () => P.ungroup(), { key: 'Ctrl+Shift+G', size: 18 }), btn('flip-horizontal-2', 'Flip selection horizontally', () => P.warp('Flip', Sc(-1, 1)), D), btn('flip-vertical-2', 'Flip selection vertically', () => P.warp('Flip', Sc(1, -1)), D), btn('bring-to-front', 'Bring to front', () => P.order(1), D), btn('send-to-back', 'Send to back', () => P.order(-1), D), btn('palette', 'Recolor with current color', () => P.edit('Recolor', o => o.t === 'i' ? o : { ...o, color: tools.color }), D), btn('copy', 'Duplicate', () => { P.copy(); P.paste(clipboard, 'Duplicate'); }, { key: 'Ctrl+D', ...D }), btn('trash-2', 'Delete', () => P.remove(), { key: 'Del', ...D })));
+      if (layerMode() && !P.host.inside) c.push(check('All layers', !!tools.set.select.all, v => { P.deselect(); setOpt('select', { all: v }); P.redraw(); }, 'Select and transform on every visible, unlocked layer at once'));
+      const D = { size: 18 }; if (s) c.push(layerMode() && h('button.tb', { type: 'button', title: 'Turn the selection into an object you can click, pose and attach (Ctrl+J)', onclick: () => swap?.make?.() }, icon('smart', 15), 'Make Smart Object'), h('div.bs.wrap', null, btn('group', 'Group', () => P.group(), { key: 'Ctrl+G', ...D }), grouped && btn('ungroup', 'Ungroup', () => P.ungroup(), { key: 'Ctrl+Shift+G', size: 18 }), btn('flip-horizontal-2', 'Flip selection horizontally', () => P.warp('Flip', Sc(-1, 1)), D), btn('flip-vertical-2', 'Flip selection vertically', () => P.warp('Flip', Sc(1, -1)), D), btn('bring-to-front', 'Bring to front', () => P.order(1), D), btn('send-to-back', 'Send to back', () => P.order(-1), D), btn('palette', 'Recolor with current color', () => P.edit('Recolor', o => o.t === 'i' ? o : { ...o, color: tools.color }), D), btn('copy', 'Duplicate', () => { P.copy(true); P.paste(clipboard, 'Duplicate'); }, { key: 'Ctrl+D', ...D }), btn('trash-2', 'Delete', () => P.remove(), { key: 'Del', ...D })));
     }
     el.replaceChildren(...c.filter(Boolean)); const id = ['line', 'rect', 'ellipse'].includes(t) ? 'shape' : t; for (const n of el.children) { const k = { Width: 'size', Opacity: 'op' }[n.querySelector?.('.num-l')?.textContent]; if (k) n.sync = () => n.set(tools.set[id][k]); }
   };
