@@ -7,11 +7,11 @@ const allowed = async (req, env) => { const k = (req.headers.get('authorization'
 const KINDS = ['bug', 'idea', 'other'];
 
 async function push(env) {
-  const { results } = await env.DB.prepare('SELECT endpoint FROM subs').all(); if (!results.length) return;
+  const { results } = await env.DB.prepare('SELECT endpoint FROM subs').all(); if (!results.length) return [];
   const jwk = JSON.parse(env.VAPID), key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), pub = publicKey(jwk);
-  await Promise.all(results.map(async ({ endpoint }) => {
+  return Promise.all(results.map(async ({ endpoint }) => {
     const head = b64(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), body = b64(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'https://inkbirb.pages.dev' }))), sign = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(head + '.' + body)));
-    const r = await fetch(endpoint, { method: 'POST', headers: { authorization: `vapid t=${head}.${body}.${sign}, k=${pub}`, ttl: '259200', urgency: 'high', 'content-length': '0' } }).catch(() => null); if (r && (r.status === 404 || r.status === 410)) await env.DB.prepare('DELETE FROM subs WHERE endpoint = ?').bind(endpoint).run(); else if (!r || r.status >= 400) console.log('push', r?.status, r && await r.text());
+    const r = await fetch(endpoint, { method: 'POST', headers: { authorization: `vapid t=${head}.${body}.${sign}, k=${pub}`, ttl: '259200', urgency: 'high', 'content-length': '0' } }).catch(() => null); if (r && (r.status === 404 || r.status === 410)) await env.DB.prepare('DELETE FROM subs WHERE endpoint = ?').bind(endpoint).run(); else if (!r || r.status >= 400) console.log('push', r?.status, r && await r.text()); return r ? r.status : 0;
   }));
 }
 function publicKey(jwk) { const un = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), k = new Uint8Array(65); k[0] = 4; k.set(un(jwk.x), 1); k.set(un(jwk.y), 33); return b64(k); }
@@ -35,7 +35,7 @@ export default {
       if (p === '/api/seen' && m === 'POST') { await env.DB.prepare('UPDATE feedback SET seen = 1 WHERE id <= ?').bind(+b.upto || 0).run(); return json({ ok: true }); }
       if (p === '/api/delete' && m === 'POST') { await env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(+b.id || 0).run(); return json({ ok: true }); }
       if (p === '/api/subscribe' && m === 'POST') { if (!/^https:\/\//.test(b.endpoint || '')) return json({ error: 'No address to send to.' }, 400); await env.DB.prepare(b.off ? 'DELETE FROM subs WHERE endpoint = ?1' : 'INSERT OR REPLACE INTO subs (endpoint, at) VALUES (?1, ?2)').bind(...(b.off ? [b.endpoint] : [b.endpoint, Date.now()])).run(); return json({ ok: true }); }
-      if (p === '/api/test' && m === 'POST') { await push(env); return json({ ok: true }); }
+      if (p === '/api/test' && m === 'POST') return json({ sent: await push(env) });
       return json({ error: 'Not found' }, 404);
     } catch (e) { console.log(e.stack); return json({ error: 'Something went wrong on the server. Try again in a minute.' }, 500); }
   }

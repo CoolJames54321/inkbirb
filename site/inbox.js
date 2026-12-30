@@ -20,6 +20,6 @@
     } catch (e) { say.textContent = 'Could not turn on notifications: ' + e.message; }
   };
   $('off').onclick = async function () { await api('subscribe', { endpoint: sub.endpoint, off: true }); await sub.unsubscribe(); sub = null; say.textContent = ''; show(); };
-  $('test').onclick = async function () { say.textContent = 'Sent. It should pop up in a few seconds.'; await api('test', {}); };
+  $('test').onclick = async function () { say.textContent = 'Sending...'; var d = await api('test', {}), bad = d.sent.filter(function (n) { return n < 200 || n > 299; }); say.textContent = d.sent.length && bad.length < d.sent.length ? 'Sent. It should pop up in a few seconds.' : 'The notification service refused it (' + bad.join(', ') + '). Turn notifications off and on again.'; };
   if (sub) await api('subscribe', { endpoint: sub.endpoint }); show(); setInterval(function () { if (!document.hidden) load().then(show).catch(function () { }); }, 60000);
 })();
