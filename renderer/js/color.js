@@ -32,9 +32,15 @@ export function wheel(size, get, set) {
   c.draw = draw; draw(); return c;
 }
 const setHsv = v => { hsv = v; setColor(rgb2hex(...hsv2rgb(...v)), true); };
+/** The two colors in use and the hex code. */
+function hexRow() {
+  const hexIn = h('input.in.hex', { 'aria-label': 'Hex color', maxlength: '7', spellcheck: 'false' }), now = h('button.cnow', { title: 'Current color', type: 'button' }), prev = h('button.cprev', { title: 'Swap with the other color (X)', type: 'button', onclick: () => swapColors() });
+  hexIn.onchange = () => { let v = hexIn.value.trim().replace(/^#?/, '#').toLowerCase(); if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + [...v.slice(1)].map(x => x + x).join(''); if (/^#[0-9a-f]{6}$/.test(v)) setColor(v); draw(); }; hexIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') hexIn.blur(); };
+  const draw = () => { hexIn.value = tools.color; now.style.background = tools.color; prev.style.background = tools.prev; }; onTools(draw); draw(); return h('div.chex', null, h('div.cpair', null, prev, now), hexIn);
+}
 export function colorBox() {
   const el = h('div.cbox'); let w = wheel(186, () => hsv, setHsv); el.append(w); onTools(y => { if (y === 'color') w.draw(); });
-  new ResizeObserver(() => { const s = Math.floor(clamp(Math.min(el.clientWidth - 12, 260), 120, 260)); if (s && Math.abs(s - parseInt(w.style.width)) > 2) { const n = wheel(s, () => hsv, setHsv); w.replaceWith(n); w = n; } }).observe(el); return el;
+  new ResizeObserver(() => { const s = Math.floor(clamp(Math.min(el.clientWidth - 12, 260), 120, 260)); if (s && Math.abs(s - parseInt(w.style.width)) > 2) { const n = wheel(s, () => hsv, setHsv); w.replaceWith(n); w = n; } }).observe(el); return h('div', null, el, hexRow());
 }
 function gradSlider(label, max, unit, get, set, bg) { // slider painted with the colors it leads to
   const th = h('i'), tr = h('div.gs', { title: label }, th), n = num({ label, value: get(), min: 0, max, unit, slider: false, width: 30, on: v => set(v) });
@@ -43,14 +49,13 @@ function gradSlider(label, max, unit, get, set, bg) { // slider painted with the
 }
 const opTool = () => ['pixel', 'brush'].includes(tools.tool) ? tools.tool : 'pixel';
 export function colorInspector() {
-  let mode = 'HSV', S_ = []; const el = h('div'), hexIn = h('input.in.hex', { 'aria-label': 'Hex color', maxlength: '7', spellcheck: 'false' }), now = h('button.cnow', { title: 'Current color', type: 'button' }), prev = h('button.cprev', { title: 'Swap with the other color (X)', type: 'button', onclick: () => swapColors() });
-  hexIn.onchange = () => { let v = hexIn.value.trim().replace(/^#?/, '#').toLowerCase(); if (/^#[0-9a-f]{3}$/.test(v)) v = '#' + [...v.slice(1)].map(x => x + x).join(''); if (/^#[0-9a-f]{6}$/.test(v)) setColor(v); draw(); }; hexIn.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') hexIn.blur(); };
+  let mode = 'HSV', S_ = []; const el = h('div');
   const css = (...v) => rgb2hex(...hsv2rgb(...v)), rgb = () => hex2rgb(tools.color), chan = (n, i) => gradSlider(n, 255, '', () => rgb()[i], v => { const c = rgb(); c[i] = v; setColor(rgb2hex(...c)); }, () => { const a = rgb(), b = rgb(); a[i] = 0; b[i] = 255; return `linear-gradient(90deg,${rgb2hex(...a)},${rgb2hex(...b)})`; });
-  const draw = () => { for (const s of S_) s.draw(); hexIn.value = tools.color; now.style.background = tools.color; prev.style.background = tools.prev; };
+  const draw = () => { for (const s of S_) s.draw(); };
   const build = () => {
     S_ = mode === 'HSV' ? [gradSlider('Hue', 360, '°', () => hsv[0], v => setHsv([v, hsv[1], hsv[2]]), () => 'linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)'), gradSlider('Saturation', 100, '%', () => hsv[1] * 100, v => setHsv([hsv[0], v / 100, hsv[2]]), () => `linear-gradient(90deg,${css(hsv[0], 0, hsv[2])},${css(hsv[0], 1, hsv[2])})`), gradSlider('Value', 100, '%', () => hsv[2] * 100, v => setHsv([hsv[0], hsv[1], v / 100]), () => `linear-gradient(90deg,#000,${css(hsv[0], hsv[1], 1)})`)] : [chan('Red', 0), chan('Green', 1), chan('Blue', 2)];
     S_.push(gradSlider('Alpha', 100, '%', () => tools.set[opTool()].op, v => setOpt(opTool(), { op: Math.max(1, v) }), () => `linear-gradient(90deg,transparent,${tools.color}),repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/8px 8px`));
-    el.replaceChildren(h('div.ptabs', null, ['HSV', 'RGB'].map(m => h('button', { type: 'button', class: m === mode ? 'on' : '', onpointerdown: () => { mode = m; build(); } }, m))), h('div.pane', null, S_.map(s => s.el), h('div.chex', null, h('div.cpair', null, prev, now), hexIn))); draw();
+    el.replaceChildren(h('div.ptabs', null, ['HSV', 'RGB'].map(m => h('button', { type: 'button', class: m === mode ? 'on' : '', onpointerdown: () => { mode = m; build(); } }, m))), h('div.pane', null, S_.map(s => s.el))); draw();
   }; build(); onTools(draw); return el;
 }
 const NAMES = ['Black', 'Charcoal', 'Gray', 'Light gray', 'White', 'Dark brown', 'Brown', 'Orange tan', 'Skin', 'Light skin', 'Dark red', 'Red', 'Pink red', 'Orange', 'Yellow', 'Dark green', 'Green', 'Light green', 'Navy', 'Blue', 'Sky blue', 'Dark purple', 'Purple', 'Pink'], nameOf = c => NAMES[PALETTE.indexOf(c)] || c;

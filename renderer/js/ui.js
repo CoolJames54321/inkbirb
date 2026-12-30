@@ -61,17 +61,14 @@ export function dialog(title, build, { width = 420, ok = 'OK', cancel = 'Cancel'
 }
 export const ask = (title, value = '', ok = 'OK') => dialog(title, b => { const i = h('input.in', { value, 'data-focus': true, 'aria-label': title, maxlength: '120' }); b.append(i); return () => i.value.trim() || undefined; }, { width: 360, ok });
 export const confirm = (title, text, ok = 'Delete', danger = true) => dialog(title, b => { b.append(h('p', null, text)); return () => true; }, { width: 400, ok, danger });
-/** The status bar replaces pop-up messages. Hints describe the current tool, messages replace them briefly. */
-let hintText = '', hintIcon = 'mouse-pointer-2', msgTo; const stat = (t, ic, bold) => { const e = document.getElementById('hint'); if (e) { e.replaceChildren(icon(ic, 18), h('span.tn' + (bold ? '.msg' : ''), null, t)); } };
-export const setHint = (t, ic) => { hintText = t; if (ic) hintIcon = ic; if (!msgTo) stat(t, hintIcon); };
-export function toast(text, kind = '') { clearTimeout(msgTo); if (kind === 'err') messageBox('Inkreel', text); stat(text, kind === 'err' ? 'warn' : 'check', true); msgTo = setTimeout(() => { msgTo = null; stat(hintText, hintIcon); }, 5000); }
+/** The status bar shows short messages instead of pop-ups. */
+let msgTo; export function toast(text, kind = '') { clearTimeout(msgTo); if (kind === 'err') messageBox('Inkreel', text); const e = document.getElementById('hint'); if (!e) return; e.replaceChildren(icon(kind === 'err' ? 'warn' : 'check', 18), h('span.tn.msg', null, text)); msgTo = setTimeout(() => e.replaceChildren(), 5000); }
 export const messageBox = (title, text) => dialog(title, b => { b.append(h('div.mbox', null, icon('warn', 34), h('p', null, text))); return () => true; }, { width: 400, cancel: '' });
-window.addEventListener('pointerover', e => { const t = e.target.closest?.('[title]'); if (msgTo) return; if (t && t.title.length > 3 && !t.closest('.stage')) stat(t.title, hintIcon); else stat(hintText, hintIcon); });
 export const group = (title, ...kids) => h('fieldset.gb', null, title && h('legend', null, title), ...kids);
 
 export const row = (label, ...c) => h('label.row', null, h('span.row-l', null, label), ...c);
 export const select = (opts, value, on, title) => h('select.in', { title, 'aria-label': title, onchange: e => on(e.target.value) }, Object.entries(opts).map(([v, l]) => h('option', { value: v, selected: v === String(value) }, l)));
-export const check = (label, value, on) => h('label.chk', null, h('input', { type: 'checkbox', checked: !!value, onchange: e => on(e.target.checked) }), h('span', null, label));
+export const check = (label, value, on, title) => h('label.chk', { title }, h('input', { type: 'checkbox', checked: !!value, onchange: e => on(e.target.checked) }), h('span', null, label));
 /** Number field with optional slider. curve>1 gives finer control at the low end. */
 export function num({ label, value, min = -1e5, max = 1e5, step = 1, unit = '', slider = true, curve = 1, on, end, width, extra }) {
   const dp = step < 1 ? (step < .1 ? 2 : 1) : 0, span = max - min;

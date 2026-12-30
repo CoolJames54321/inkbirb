@@ -14,7 +14,7 @@ export async function openRecorder(ctx, want) {
   if (R) { if (want && R.state === 'ready') { R.want = want; R.draw(); } R.el.querySelector('.rgo')?.focus(); return; }
   const o = { device: '', clean: true, count: true, along: true, ...(S.settings.rec || {}) }, keep = () => { S.settings.rec = o; saveSettings(); };
   const r = R = { state: 'starting', want, chunks: [], len: 0, peak: 0, over: false }; let stream, src, tap, timer, take = null, node = null, info = null, gen = 0;
-  const body = h('div.dlg-b'), meter = h('i'), mbox = h('div.rmeter', { title: 'Microphone level' }, meter), time = h('span.rtime', null, '0:00.0'), note = h('p.hint');
+  const body = h('div.dlg-b'), meter = h('i'), mbox = h('div.rmeter', { title: 'Microphone level' }, meter), time = h('span.rtime', null, '0:00.0'), note = h('p');
   const el = r.el = h('div.rec', { role: 'dialog', 'aria-label': 'Record audio' }, h('div.dlg-t', { onpointerdown: e => { if (e.target.closest('button')) return; const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; drag(e, ev => { el.style.left = clamp(ev.clientX - x, 0, innerWidth - 80) + 'px'; el.style.top = clamp(ev.clientY - y, 0, innerHeight - 30) + 'px'; el.style.right = el.style.bottom = 'auto'; }); } }, h('h2', null, 'Record Audio'), h('button', { type: 'button', title: 'Close', onclick: () => close() }, icon('x', 12))), body);
   el.addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'r') return; e.stopPropagation(); if (e.key === 'Escape') close(); }); document.body.append(el);
   const release = () => { gen++; stream?.getTracks().forEach(t => t.stop()); src?.disconnect(); if (tap) tap.port.onmessage = null; tap?.disconnect(); stream = src = tap = null; };
@@ -51,7 +51,7 @@ export async function openRecorder(ctx, want) {
     if (['ready', 'count', 'recording'].includes(r.state)) {
       const busy = r.state !== 'ready'; if (!busy) k.push(row('Microphone', select(Object.fromEntries((r.devices || []).map(d => [d.deviceId, d.label || 'Microphone'])), o.device || 'default', v => { o.device = v; keep(); listen(); }, 'Microphone')));
       k.push(h('div.rline', null, mbox, r.state === 'recording' ? time : null)); if (r.state === 'recording') time.textContent = clock(r.len / RATE);
-      if (!busy) k.push(check('Reduce background noise and echo', o.clean, v => { o.clean = v; keep(); listen(); }), check('Count down from 3', o.count, v => { o.count = v; keep(); }), c.playable && check(c.playLabel, o.along, v => { o.along = v; keep(); draw(); }), c.playable && o.along && h('p.hint', null, 'Use headphones so the microphone does not pick up the sound.'));
+      if (!busy) k.push(check('Reduce background noise and echo', o.clean, v => { o.clean = v; keep(); listen(); }), check('Count down from 3', o.count, v => { o.count = v; keep(); }), c.playable && check(c.playLabel, o.along, v => { o.along = v; keep(); draw(); }), null);
       k.push(h('div.bs2', null, r.state === 'ready' ? go2('Record', 'record', begin) : r.state === 'count' ? go2(`Starting in ${r.n}... click to cancel`, 'stop', () => { clearInterval(timer); r.state = 'ready'; draw(); }) : go2('Stop', 'stop', finish)));
     }
     if (r.state === 'review') {

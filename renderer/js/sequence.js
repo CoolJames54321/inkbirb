@@ -2,8 +2,8 @@
 // structure, so preview, playback and export all share this code.
 import { S } from './store.js';
 import { mul, chain, T, Rot, Sc, DEG, keyVal, clamp, mkCanvas, rand, uid, hex2rgb } from './util.js';
-import { renderScene, sceneAudio, camAt } from './scene.js';
-import { cell } from './raster.js';
+import { renderScene, sceneAudio, camAt, pagePath } from './scene.js';
+import { cell, crispCell, enlarged } from './raster.js';
 import { flowOrder, boardAudio } from './flow.js';
 import { image, videoAt, audioBuffer, actx, pauseVideos, settle } from './media.js';
 
@@ -22,7 +22,7 @@ export const TEXT = { text: 'Text', font: 'Segoe UI', size: 120, color: '#ffffff
 export const hasAudio = c => { const it = S.p.lib.items[c.asset]; return c.kind === 'audio' || (c.kind === 'video' && !!it?.audio) || (c.kind === 'scene' && !!S.p.scenes[c.asset]?.layers.some(l => l.type === 'audio' || (l.type === 'video' && l.sound))); };
 
 const pool = []; let used = 0;
-function temp(w, h) { w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h)); let c = pool[used]; if (!c) c = pool[used] = mkCanvas(w, h); used++; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, w, h); return g; }
+function temp(w, h) { w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h)); let c = pool[used]; if (!c) c = pool[used] = mkCanvas(w, h); used++; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.imageSmoothingEnabled = true; g.clearRect(0, 0, w, h); return g; }
 const meas = mkCanvas(1, 1).getContext('2d');
 const fontOf = t => `${t.italic ? 'italic ' : ''}${t.bold ? 700 : 400} ${t.size}px "${t.font}", "Segoe UI", sans-serif`;
 export function textLayout(t) {
@@ -50,17 +50,19 @@ export function clipFit(c, q, cw, ch) { return c.kind === 'text' || c.fit === 'n
 /** Matrix from clip content pixels to sequence pixels, without shake or transitions. */
 export function clipMat(c, q, t) { const [cw, ch] = clipSize(c, q), k = clipFit(c, q, cw, ch) * prop(c, 'scale', t) / 100; return chain(T(q.w / 2 + prop(c, 'x', t), q.h / 2 + prop(c, 'y', t)), Rot(prop(c, 'rot', t) * DEG), Sc(k * prop(c, 'sx', t) / 100, k * prop(c, 'sy', t) / 100), T(-cw / 2, -ch / 2)); }
 
-function clipContent(c, q, t, o) {
+/** The picture of a clip. m maps it to output pixels. Drawings and text are painted at their final size and angle
+    (at: they are already in place), so nothing is stretched afterwards. */
+function clipContent(c, q, t, o, m, W, H) {
+  const at = !o.fx, L = c.kind === 'text' && textLayout(c.text), size = () => { const [w, h] = clipSize(c, q), k = Math.min(8, Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]), 1e-3), Math.sqrt(3e7 / (w * h))); return [w, h, Sc(Math.max(1, Math.round(w * k)) / w, Math.max(1, Math.round(h * k)) / h)]; }, make = draw => { const [w, h, k] = size(), M = at ? m : k, g = at ? temp(W, H) : temp(Math.round(w * k[0]), Math.round(h * k[3])); draw(g, M); return { c: g.canvas, w, h, at }; };
   if (c.kind === 'scene') {
     const s = S.p.scenes[c.asset]; if (!s) return null; let f = Math.floor((c.in + t / q.fps * c.speed) * s.fps + 1e-4); if (c.loop) f %= s.len; else f = Math.min(f, s.len - 1);
-    const k = Math.min(1, o.k * clipFit(c, q, s.ow, s.oh) * Math.max(1, prop(c, 'scale', t) / 100)), g = temp(s.ow * k, s.oh * k);
-    renderScene(g, s, f, { base: Sc(k), cam: true, playing: o.playing }); return { c: g.canvas, w: s.ow, h: s.oh };
+    return make((g, M) => renderScene(g, s, f, { base: M, cam: true, playing: o.playing, crisp: true }));
   }
-  if (c.kind === 'drawing') { const d = S.p.drawings[c.asset]; if (!d) return null; const g = temp(d.w, d.h); if (d.bg) { g.fillStyle = d.bg; g.fillRect(0, 0, d.w, d.h); } const r = cell(d.objs, d.w, d.h); if (r) g.drawImage(r.c, r.x, r.y); return { c: g.canvas, w: d.w, h: d.h }; }
+  if (c.kind === 'drawing') { const d = S.p.drawings[c.asset]; if (!d) return null; return make((g, M) => { pagePath(g, M, d.w, d.h); g.clip(); if (d.bg) { g.fillStyle = d.bg; g.fill(); } g.setTransform(...M); const r = crispCell(d.objs, M, g.canvas.width, g.canvas.height, o.playing); if (r) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(r.c, r.x, r.y); } else if (r === undefined) { const n = cell(d.objs, d.w, d.h); g.imageSmoothingEnabled = false; if (n) g.drawImage(n.c, n.x, n.y); } }); }
   if (c.kind === 'image') { const b = image(c.asset); return b && { c: b, w: b.width, h: b.height }; }
   if (c.kind === 'video') { const it = S.p.lib.items[c.asset]; if (!it) return null; let s = c.in + t / q.fps * c.speed; const v = videoAt(o.tag + c.id, c.asset, s, { playing: o.playing, rate: c.speed }); return v && v.readyState >= 2 ? { c: v, w: it.w, h: it.h } : null; }
-  if (c.kind === 'text') { const L = textLayout(c.text), k = clamp(o.k * prop(c, 'scale', t) / 100, .1, 3), g = temp(L.w * k, L.h * k); g.scale(k, k); drawText(g, c.text, L, clamp(t / Math.max(1, Math.min(c.dur * .6, q.fps * 3)), 0, 1)); return { c: g.canvas, w: L.w, h: L.h }; }
-  if (c.kind === 'solid') { const g = temp(16, 16); if (c.color2) { const gr = g.createLinearGradient(0, 0, 0, 16); gr.addColorStop(0, c.color); gr.addColorStop(1, c.color2); g.fillStyle = gr; } else g.fillStyle = c.color; g.fillRect(0, 0, 16, 16); return { c: g.canvas, w: q.w, h: q.h }; }
+  if (c.kind === 'text') return make((g, M) => { g.setTransform(...M); drawText(g, c.text, L, clamp(t / Math.max(1, Math.min(c.dur * .6, q.fps * 3)), 0, 1)); });
+  if (c.kind === 'solid') { const g = temp(16, c.color2 ? 1024 : 16), n = g.canvas.height; if (c.color2) { const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, c.color); gr.addColorStop(1, c.color2); g.fillStyle = gr; } else g.fillStyle = c.color; g.fillRect(0, 0, 16, n); return { c: g.canvas, w: q.w, h: q.h }; }
   return null;
 }
 function filterOf(P, k) {
@@ -69,13 +71,14 @@ function filterOf(P, k) {
   if (P('blur') > 0) f += `blur(${P('blur') * k}px) `; if (P('shadow') > 0) f += `drop-shadow(${P('shadow') * k * .6}px ${P('shadow') * k * .6}px ${P('shadow') * k * .5}px rgba(0,0,0,.6)) `;
   return f.trim() || 'none';
 }
-function pixelFx(src, c, P, k) { // effects that need the pixels themselves
+const needsFx = P => ['cl', 'cr', 'ct', 'cb', 'tint', 'vig', 'chroma'].some(P) || P('pixel') >= 1.5;
+function pixelFx(src, c, P) { // effects that need the pixels themselves
   const crop = ['cl', 'cr', 'ct', 'cb'].map(P), tint = P('tint'), px = P('pixel'), vig = P('vig'), ch = P('chroma');
   if (!crop.some(Boolean) && !tint && px < 1.5 && !vig && !ch) return src;
   const sw = src.c.videoWidth || src.c.width, sh = src.c.videoHeight || src.c.height, g = temp(sw, sh), w = g.canvas.width, h = g.canvas.height;
-  const x0 = w * crop[0] / 100, x1 = w * (1 - crop[1] / 100), y0 = h * crop[2] / 100, y1 = h * (1 - crop[3] / 100); if (x1 <= x0 || y1 <= y0) return null;
+  const [x0, x1, y0, y1] = [w * crop[0] / 100, w * (1 - crop[1] / 100), h * crop[2] / 100, h * (1 - crop[3] / 100)].map(Math.round); if (x1 <= x0 || y1 <= y0) return null;
   g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
-  if (px >= 1.5) { const d = Math.max(1.5, px * w / src.w), s = temp(w / d, h / d); s.drawImage(src.c, 0, 0, s.canvas.width, s.canvas.height); g.imageSmoothingEnabled = false; g.drawImage(s.canvas, 0, 0, w, h); g.imageSmoothingEnabled = true; } else g.drawImage(src.c, 0, 0, w, h);
+  if (px >= 1.5) { const d = Math.max(1.5, px * w / src.w), s = temp(w / d, h / d); s.imageSmoothingEnabled = true; s.drawImage(src.c, 0, 0, s.canvas.width, s.canvas.height); g.imageSmoothingEnabled = false; g.drawImage(s.canvas, 0, 0, w, h); } else g.drawImage(src.c, 0, 0, w, h);
   g.restore();
   if (ch) { const im = g.getImageData(0, 0, w, h), d = im.data, [r, gg, b] = hex2rgb(c.chromaColor || '#00ff00'), lo = ch * 2.2, hi = lo * 1.35 + 1; for (let i = 0; i < d.length; i += 4) { const e = Math.hypot(d[i] - r, d[i + 1] - gg, d[i + 2] - b); if (e < lo) d[i + 3] = 0; else if (e < hi) d[i + 3] *= (e - lo) / (hi - lo); } g.putImageData(im, 0, 0); }
   if (tint) { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = tint / 100; g.fillStyle = c.tintColor || '#ff8a3d'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
@@ -107,11 +110,11 @@ export function renderSeq(ctx, q, f, { k = 1, playing = false, tag = '' } = {}) 
       if (c.tin && c.tin.type !== 'none' && t < c.tin.d) transition(ctx, q, c.tin.type, (t + 1) / (c.tin.d + 1), st);
       if (c.tout && c.tout.type !== 'none' && t >= c.dur - c.tout.d) transition(ctx, q, c.tout.type, (c.dur - t) / (c.tout.d + 1), st);
       if (P('shake')) { const s = P('shake'); st.x += (rand(f * 2.13) - .5) * 2 * s; st.y += (rand(f * 3.71 + 9) - .5) * 2 * s; } if (P('wobble')) st.r += (rand(f * 1.37 + 4) - .5) * 2 * P('wobble') * DEG;
-      if (c.kind === 'adjust') { const g = temp(ctx.canvas.width, ctx.canvas.height); g.drawImage(ctx.canvas, 0, 0); const r = pixelFx({ c: g.canvas, w: q.w, h: q.h }, c, P, k); if (r) { ctx.globalAlpha = st.a; ctx.filter = filterOf(id => id === 'blur' ? P('blur') + st.blur : P(id), k); ctx.setTransform(...chain(Sc(k), T(q.w / 2 + st.x + P('x'), q.h / 2 + st.y + P('y')), Rot(st.r + P('rot') * DEG), Sc(st.s * P('scale') / 100), T(-q.w / 2, -q.h / 2))); ctx.drawImage(r.c, 0, 0, q.w, q.h); } ctx.restore(); used = mark; continue; }
-      let r = clipContent(c, q, t, { k, playing, tag }); if (r) r = pixelFx(r, c, P, k);
+      if (c.kind === 'adjust') { const g = temp(ctx.canvas.width, ctx.canvas.height); g.drawImage(ctx.canvas, 0, 0); ctx.imageSmoothingEnabled = false; const r = pixelFx({ c: g.canvas, w: q.w, h: q.h }, c, P, k); if (r) { ctx.globalAlpha = st.a; ctx.filter = filterOf(id => id === 'blur' ? P('blur') + st.blur : P(id), k); ctx.setTransform(...chain(Sc(k), T(q.w / 2 + st.x + P('x'), q.h / 2 + st.y + P('y')), Rot(st.r + P('rot') * DEG), Sc(st.s * P('scale') / 100), T(-q.w / 2, -q.h / 2))); ctx.drawImage(r.c, 0, 0, q.w, q.h); } ctx.restore(); used = mark; continue; }
+      let m = chain(Sc(k), T(st.x, st.y), T(q.w / 2, q.h / 2), Rot(st.r), Sc(st.s), T(-q.w / 2, -q.h / 2), clipMat(c, q, t)); if (Math.abs(m[1]) + Math.abs(m[2]) < 1e-6) m = [...m.slice(0, 4), Math.round(m[4]), Math.round(m[5])]; // upright clips sit on whole pixels
+      let r = clipContent(c, q, t, { playing, tag, fx: needsFx(P) }, m, ctx.canvas.width, ctx.canvas.height); if (r) r = pixelFx(r, c, P);
       if (r) {
-        const m = chain(Sc(k), T(st.x, st.y), T(q.w / 2, q.h / 2), Rot(st.r), Sc(st.s), T(-q.w / 2, -q.h / 2), clipMat(c, q, t));
-        ctx.setTransform(...m); ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = clamp(st.a, 0, 1); ctx.globalCompositeOperation = c.blend || 'source-over'; ctx.filter = filterOf(id => id === 'blur' ? P('blur') + st.blur : P(id), k); ctx.drawImage(r.c, 0, 0, r.w, r.h);
+        ctx.setTransform(...(r.at ? [1, 0, 0, 1, 0, 0] : m)); if (r.at) { r.w = ctx.canvas.width; r.h = ctx.canvas.height; } ctx.imageSmoothingEnabled = c.kind === 'solid' || !!c.smooth || !(r.at || ['scene', 'drawing', 'text'].includes(c.kind) || enlarged(chain(m, Sc(r.w / (r.c.videoWidth || r.c.width), r.h / (r.c.videoHeight || r.c.height))))); ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = clamp(st.a, 0, 1); ctx.globalCompositeOperation = c.blend || 'source-over'; ctx.filter = filterOf(id => id === 'blur' ? P('blur') + st.blur : P(id), k); ctx.drawImage(r.c, 0, 0, r.w, r.h);
         const gl = P('glow'); if (gl) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = clamp(st.a * gl / 100, 0, 1); ctx.filter = `blur(${(6 + gl * .4) * k}px)`; ctx.drawImage(r.c, 0, 0, r.w, r.h); }
       }
       ctx.restore(); used = mark;

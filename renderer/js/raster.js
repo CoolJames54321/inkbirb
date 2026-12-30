@@ -129,7 +129,7 @@ class Cache { // least-recently-used canvas cache measured in pixels
   clear() { this.map.clear(); this.n = 0; }
 }
 const objCache = new Cache(120e6), cellCache = new Cache(260e6);
-export const resetRaster = () => { objCache.clear(); cellCache.clear(); };
+export const resetRaster = () => { crispCache.clear(); objCache.clear(); cellCache.clear(); };
 const limits = (w, h) => ({ x: -Math.round(w / 2), y: -Math.round(h / 2), x2: Math.round(w * 1.5), y2: Math.round(h * 1.5) });
 const clip = (b, l) => { const x = Math.max(l.x, Math.floor(b.x)), y = Math.max(l.y, Math.floor(b.y)), x2 = Math.min(l.x2, Math.ceil(b.x2)), y2 = Math.min(l.y2, Math.ceil(b.y2)); return x2 > x && y2 > y ? { x, y, x2, y2 } : null; };
 
@@ -158,18 +158,34 @@ export function rasterObj(o, W, H) { // -> {c,x,y,w,h} or null; .wait when an im
     const c = mkCanvas(old.w, old.h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(old.c, 0, 0);
     applyCuts(g, o, old, o.cuts.slice((from.cuts || []).length)); const r = { ...old, c }; objCache.set(o, r); derived.delete(o); return r;
   }
-  const b = clip(objBox(o), limits(W, H)); if (!b) return null;
+  const r = paintObj(o, limits(W, H)); if (r && !r.wait) objCache.set(o, r); return r;
+}
+/** Pixels of one object inside lim. With crisp, enlarged pictures keep hard pixel edges. */
+function paintObj(o, lim, crisp) {
+  const b = clip(objBox(o), lim); if (!b) return null;
   const w = b.x2 - b.x, h = b.y2 - b.y, c = mkCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
   if (o.t === 's') strokeInto(g, b.x, b.y, w, h, o, o.m, o.color);
   else {
     const src = o.t === 'f' ? fillCanvas(o) : image(o.asset);
     if (!src) return { c, x: b.x, y: b.y, w, h, wait: true };
-    g.setTransform(...mul([1, 0, 0, 1, -b.x, -b.y], o.m)); g.imageSmoothingEnabled = o.t !== 'f'; g.imageSmoothingQuality = 'high';
+    g.setTransform(...mul([1, 0, 0, 1, -b.x, -b.y], o.m)); g.imageSmoothingEnabled = o.t !== 'f' && !(crisp && enlarged(o.m)); g.imageSmoothingQuality = 'high';
     if (o.t === 'f') g.drawImage(src, o.x, o.y); else g.drawImage(src, 0, 0, o.w, o.h);
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
   applyCuts(g, o, { x: b.x, y: b.y, w, h }, o.cuts || []);
-  const r = { c, x: b.x, y: b.y, w, h }; objCache.set(o, r); return r;
+  return { c, x: b.x, y: b.y, w, h };
+}
+/** True when a matrix shows a picture at its own size or larger. */
+export const enlarged = m => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) >= .999;
+const crispCache = new Cache(160e6), listIds = new WeakMap(), cost = new WeakMap(); let listN = 0;
+/** A drawing painted straight at the size and angle it is shown at, so strokes stay sharp at any zoom.
+    m maps drawing space to output pixels. Returns undefined when it would be too slow to do during playback. */
+export function crispCell(objs, m, W, H, playing) {
+  if (!objs?.length) return null; let id = listIds.get(objs); if (!id) listIds.set(objs, id = ++listN); const key = id + '|' + m.map(v => Math.round(v * 1e4)).join() + '|' + W + 'x' + H, hit = crispCache.get(key); if (hit) return hit;
+  if (playing && cost.get(objs) > 14) return undefined; const t = performance.now(), lim = { x: 0, y: 0, x2: W, y2: H }, list = []; let u = null, wait = false;
+  for (const o of objs) { const q = { ...o, m: mul(m, o.m) }, r = paintObj(q, lim, true); if (!r) continue; wait ||= r.wait; list.push([r, o.op ?? 1]); u = union(u, { x: r.x, y: r.y, x2: r.x + r.w, y2: r.y + r.h }); }
+  const out = { x: u?.x || 0, y: u?.y || 0, w: u ? u.x2 - u.x : 1, h: u ? u.y2 - u.y : 1, wait }; out.c = mkCanvas(out.w, out.h); const g = out.c.getContext('2d'); for (const [r, op] of list) { g.globalAlpha = op; g.drawImage(r.c, r.x - out.x, r.y - out.y); }
+  cost.set(objs, performance.now() - t); if (!wait) crispCache.set(key, out); return out;
 }
 export function drawObjs(ctx, objs, W, H, ox = 0, oy = 0) {
   let wait = false;
@@ -182,7 +198,7 @@ export function cell(objs, W, H) {
   const hit = cellCache.get(objs); if (hit) return hit;
   let u = null; for (const o of objs) u = union(u, objBox(o));
   const b = clip(u, limits(W, H)); if (!b) return null;
-  const w = b.x2 - b.x, h = b.y2 - b.y, c = mkCanvas(w, h), r = { c, x: b.x, y: b.y, w, h };
+  const w = b.x2 - b.x, h = b.y2 - b.y, c = mkCanvas(w, h), r = { c, x: b.x, y: b.y, w, h, objs };
   if (drawObjs(c.getContext('2d'), objs, W, H, b.x, b.y)) cellCache.set(objs, r);
   return r;
 }
@@ -192,7 +208,7 @@ export function primeAppend(prev, next, W, H) {
   const o = next[next.length - 1], n = rasterObj(o, W, H); if (!n || n.wait) return;
   const x = Math.min(old.x, n.x), y = Math.min(old.y, n.y), w = Math.max(old.x + old.w, n.x + n.w) - x, h = Math.max(old.y + old.h, n.y + n.h) - y;
   const c = mkCanvas(w, h), g = c.getContext('2d'); g.drawImage(old.c, old.x - x, old.y - y); g.globalAlpha = o.op ?? 1; g.drawImage(n.c, n.x - x, n.y - y);
-  cellCache.set(next, { c, x, y, w, h });
+  cellCache.set(next, { c, x, y, w, h, objs: next });
 }
 const tints = new WeakMap();
 export function tinted(r, color) { // onion-skin copy of a drawing, blended toward one color

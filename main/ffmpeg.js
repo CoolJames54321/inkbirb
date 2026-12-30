@@ -53,7 +53,7 @@ class Encoder {
     const a = ['-hide_banner', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-r', String(fps), '-i', 'pipe:0'];
     if (audio) a.push('-i', audio);
     a.push('-map', '0:v', ...(audio ? ['-map', '1:a', '-c:a', 'aac', '-b:a', '256k'] : []),
-      '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+bicubic', '-c:v', 'libx264', '-preset', 'medium', '-crf', String(crf),
+      '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+bicubic', '-c:v', 'libx264', '-preset', 'medium', '-crf', String(crf), '-deblock', '-2:-2',
       '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', '-f', 'mp4', out);
     this.p = spawn(ffmpegPath(), a, { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
     this.p.stderr.on('data', d => this.err = (this.err + d).slice(-4000));

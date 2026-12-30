@@ -1,6 +1,6 @@
 import { S, commit, uniqueName, sceneNames, addItem } from './store.js';
 import { uid, mul, chain, T, Rot, Sc, lerp, ease, mkCanvas, clamp } from './util.js';
-import { cell, tinted } from './raster.js';
+import { cell, tinted, crispCell, enlarged } from './raster.js';
 import { videoFrame, ensureFrames } from './media.js';
 import { decompose } from './transform.js';
 
@@ -67,8 +67,10 @@ export function layerContent(s, l, f, playing) {
 const temps = [];
 function temp(i, w, h) { let c = temps[i]; if (!c) c = temps[i] = mkCanvas(w, h); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g; }
 
+/** Path of a w x h page seen through m, on whole pixels when it is upright so its edges are not blended. */
+export function pagePath(g, m, w, h) { g.beginPath(); if (Math.abs(m[1]) + Math.abs(m[2]) > 1e-6) { g.setTransform(...m); g.rect(0, 0, w, h); return; } const x = Math.round(m[4]), y = Math.round(m[5]); g.setTransform(1, 0, 0, 1, 0, 0); g.rect(x, y, Math.round(m[4] + m[0] * w) - x, Math.round(m[5] + m[3] * h) - y); }
 /** Draw a whole scene. `base` maps canvas (or camera output, when cam is true) to ctx pixels. */
-export function renderScene(ctx, s, f, { base, cam = false, override = null, onion = null, playing = false, smooth = true, bg = true } = {}) {
+export function renderScene(ctx, s, f, { base, cam = false, override = null, onion = null, playing = false, smooth = true, bg = true, crisp = false, only = null } = {}) {
   const C = camAt(s, f);
   const matFor = l => {
     let b = base;
@@ -77,15 +79,18 @@ export function renderScene(ctx, s, f, { base, cam = false, override = null, oni
     return b;
   };
   ctx.save(); ctx.imageSmoothingQuality = 'medium';
-  if (cam) { ctx.setTransform(...base); ctx.beginPath(); ctx.rect(0, 0, s.ow, s.oh); ctx.clip(); if (bg && s.bg) { ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.ow, s.oh); } }
+  if (cam && crisp) { pagePath(ctx, base, s.ow, s.oh); ctx.clip(); if (bg && s.bg) { ctx.fillStyle = s.bg; ctx.fill(); } }
+  else if (cam) { ctx.setTransform(...base); ctx.beginPath(); ctx.rect(0, 0, s.ow, s.oh); ctx.clip(); if (bg && s.bg) { ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.ow, s.oh); } }
   else if (bg && s.bg) { ctx.setTransform(...base); ctx.fillStyle = s.bg; ctx.fillRect(0, 0, s.w, s.h); }
   const put = (g, l, ff, r, alpha, blend = 'source-over') => {
     const a = alpha * (layerTf(l, ff).o ?? 1); if (a <= 0) return;
-    g.setTransform(...mul(mul(matFor(l), layerMat(l, ff, s)), r.m || [1, 0, 0, 1, 0, 0])); g.imageSmoothingEnabled = smooth || l.type !== 'draw' || l.parent; g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    let M = mul(mul(matFor(l), layerMat(l, ff, s)), r.m || [1, 0, 0, 1, 0, 0]); g.imageSmoothingEnabled = smooth || l.type === 'video';
+    if (crisp) { const q = r.objs && crispCell(r.objs, M, g.canvas.width, g.canvas.height, playing); if (q) { r = q; M = [1, 0, 0, 1, 0, 0]; } else if (q === null) return; g.imageSmoothingEnabled = !r.objs && !enlarged(M); }
+    g.setTransform(...M); g.globalAlpha = a; g.globalCompositeOperation = blend; g.drawImage(r.c, r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   };
   const content = l => override && override.id === l.id ? override.r : layerContent(s, l, f, playing);
   for (let i = s.layers.length - 1; i >= 0; i--) {
-    const l = s.layers[i]; if (!shown(s, l) || l.type === 'audio' || l.type === 'folder') continue;
+    const l = s.layers[i]; if (only ? l.id !== only : !shown(s, l) || l.type === 'audio' || l.type === 'folder') continue;
     if (onion && l.type === 'draw' && l.onion && (onion.all || onion.active === l.id)) for (const o of onionCells(l, f, onion, s.len)) { const r = cell(o.objs, s.w, s.h); if (r) put(ctx, l, o.f, { ...r, c: onion.tint ? tinted(r, o.color) : r.c }, o.a); }
     if (onion?.smart?.has(l.id) && l.onion) for (const o of poseOnion(s, l, f, onion)) { const r = layerContent(s, l, o.f); if (r) put(ctx, l, o.f, { ...r, c: onion.tint ? tinted(r, o.color) : r.c }, o.a); }
     const r = content(l); if (!r) continue;

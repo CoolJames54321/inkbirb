@@ -14,7 +14,7 @@ export function dock(id, title, body, { fill } = {}) {
 export const getDock = id => reg.get(id);
 const place = (el, f) => Object.assign(el.style, { left: f.x + 'px', top: f.y + 'px', width: f.w + 'px', height: f.h ? f.h + 'px' : '' });
 export function setLayouts(l) { layouts = l; try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { state = {}; } }
-function st() { const d = layouts[name], s = state[name] ||= { left: [...d.left], right: [...d.right], float: {}, closed: [...(d.closed || [])], h: {} }; const all = [...d.left, ...d.right]; for (const id of all) if (![...s.left, ...s.right, ...Object.keys(s.float)].includes(id)) (d.left.includes(id) ? s.left : s.right).push(id); for (const c of ['left', 'right']) s[c] = s[c].filter(i => all.includes(i)); return s; }
+function st() { const d = layouts[name], s = state[name] ||= { left: [...d.left], right: [...d.right], float: {}, closed: [...(d.closed || [])], h: {}, v: 2 }; if (s.v !== 2) { s.v = 2; for (const id of d.closed || []) if (!s.closed.includes(id)) s.closed.push(id); s.h = {}; } const all = [...d.left, ...d.right]; for (const id of all) if (![...s.left, ...s.right, ...Object.keys(s.float)].includes(id)) (d.left.includes(id) ? s.left : s.right).push(id); for (const c of ['left', 'right']) s[c] = s[c].filter(i => all.includes(i)); return s; }
 export function showLayout(n) { name = n; render(); }
 export function render() {
   const s = st(); for (const [c, el] of [['left', colL()], ['right', colR()]]) {
