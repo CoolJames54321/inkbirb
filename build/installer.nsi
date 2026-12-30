@@ -28,15 +28,15 @@ Section
   File /r "..\dist\win-unpacked\*.*"
   File "icon.ico"
   WriteUninstaller "$INSTDIR\Uninstall Inkreel.exe"
-  CreateShortcut "$SMPROGRAMS\Inkreel.lnk" "$INSTDIR\Inkreel.exe"
-  CreateShortcut "$DESKTOP\Inkreel.lnk" "$INSTDIR\Inkreel.exe"
+  CreateShortcut "$SMPROGRAMS\Inkreel.lnk" "$INSTDIR\Inkreel.exe" "" "$INSTDIR\icon.ico"
+  CreateShortcut "$DESKTOP\Inkreel.lnk" "$INSTDIR\Inkreel.exe" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "Software\Inkreel" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Classes\.inkreel" "" "Inkreel.Project"
   WriteRegStr HKCU "Software\Classes\Inkreel.Project" "" "Inkreel Project"
   WriteRegStr HKCU "Software\Classes\Inkreel.Project\DefaultIcon" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "Software\Classes\Inkreel.Project\shell\open\command" "" '"$INSTDIR\Inkreel.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Inkreel"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.7.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.7.1"
   WriteRegStr HKCU "${UN}" "Publisher" "Inkreel"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall Inkreel.exe"'

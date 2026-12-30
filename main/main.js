@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, session: webSession, Menu, nativeTheme, Tray, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), fsp = fs.promises, crypto = require('crypto');
-const { Readable } = require('stream');
+const { Readable } = require('stream'), { execFile } = require('child_process');
 const { saveProject, openProject } = require('./project-file');
 const ff = require('./ffmpeg'), cloud = require('./cloud');
 
@@ -79,6 +79,16 @@ app.whenReady().then(() => { nativeTheme.themeSource = 'light'; webSession.defau
   if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(process.execPath); // lets Windows show notifications under the Start menu entry
   if (later) { stayInTray(); setTimeout(() => { app.emit('inkreel-good'); app.emit('inkreel-shown'); }); } else createWindow();
   cloud.init({ send: (ch, m) => { if (later && ch === 'cloud-state' && m.ready && !m.user) return app.quit(); tell(ch, m); }, wake, windowOpen: () => !!win && !win.isDestroyed() }); });
+/** Updates replace the program's files but not Inkreel.exe, so give an installed copy's shortcuts and project files the current icon. */
+async function freshIcons() {
+  if (process.platform !== 'win32' || !app.isPackaged) return; const dir = path.dirname(process.execPath), ico = path.join(dir, 'icon.ico'); if (!fs.existsSync(path.join(dir, 'Uninstall Inkreel.exe'))) return;
+  const data = await fsp.readFile(path.join(root, 'icon.ico')), old = await fsp.readFile(ico).catch(() => null), pins = path.join(app.getPath('appData'), 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar'); if (!old?.equals(data)) await fsp.writeFile(ico, data); let changed = !old?.equals(data);
+  for (const link of [path.join(app.getPath('desktop'), 'Inkreel.lnk'), path.join(app.getPath('appData'), 'Microsoft/Windows/Start Menu/Programs/Inkreel.lnk'), path.join(pins, 'Inkreel.lnk')]) {
+    try { if (!fs.existsSync(link)) continue; const l = shell.readShortcutLink(link); if (path.normalize(l.target).toLowerCase() !== process.execPath.toLowerCase() || l.icon?.toLowerCase() === ico.toLowerCase()) continue; shell.writeShortcutLink(link, 'update', { target: l.target, icon: ico, iconIndex: 0 }); changed = true; } catch (e) { console.warn('Shortcut icon:', e.message); }
+  }
+  if (changed) execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show'], { windowsHide: true }, () => { }); // makes Windows reload its saved icons
+}
+app.once('inkreel-shown', () => freshIcons().catch(e => console.warn('Icons:', e.message)));
 app.on('window-all-closed', () => { if (!tray) app.quit(); });
 
 const handle = (ch, fn) => ipcMain.handle(ch, async (_e, ...a) => { try { return { ok: await fn(...a) }; } catch (e) { return { err: e.message || String(e) }; } });
