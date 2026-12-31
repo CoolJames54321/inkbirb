@@ -110,4 +110,4 @@ export async function stop() { const h0 = C.role === 'host'; if (h0) { byeAll(`$
 export function initCollab(o) {
   app = o; N.onCloud(s => { const u0 = C.cloud.user?.uid; C.cloud = s; if (u0 && u0 !== s.user?.uid && C.role) end(); checkRoles(); tryHost(); tell(); }); N.onRoom(m => { if (C.role === 'host') knock(m); else if (m.conn === 'host') link?.signal(m.msg); }); N.onLost(sid => { if (C.role === 'guest' && C.sid === sid) { link?.close(true); over('You no longer have access to this project.'); } }); N.onNote(n => toast(`${n.title}. ${n.body}`)); N.cloud('state').then(s => { C.cloud = s; tell(); tryHost(); }).catch(() => { });
 }
-export const collabTest = { get base() { return base; }, get pend() { return pend; }, get mode() { return link?.mode || [...peers.values()].map(p => p.link.mode); }, Link, flush, drop: () => link?.close(), want };
+export const collabTest = { tell, get base() { return base; }, get pend() { return pend; }, get mode() { return link?.mode || [...peers.values()].map(p => p.link.mode); }, Link, flush, drop: () => link?.close(), want };

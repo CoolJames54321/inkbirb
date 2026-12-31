@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, protocol, shell, screen, session: w
 const path = require('path'), fs = require('fs'), fsp = fs.promises, crypto = require('crypto');
 const { Readable } = require('stream'), { execFile } = require('child_process');
 const { saveProject, openProject } = require('./project-file');
-const ff = require('./ffmpeg'), cloud = require('./cloud');
+const ff = require('./ffmpeg'), cloud = require('./cloud'), recents = require('./recents');
 
 const EXT = 'inkbirb', OLD_EXT = 'inkreel'; // projects from before the app was renamed still open
 if (process.env.INKBIRB_DATA) app.setPath('userData', process.env.INKBIRB_DATA);
@@ -117,7 +117,7 @@ handle('open', async file => {
   const next = newSession();
   let json; try { json = await openProject(file, next); JSON.parse(json); } catch (e) { await dropSession(next); throw e; }
   const old = session; session = next; await dropSession(old);
-  return { json, path: file, name: path.parse(file).name };
+  recents.opened(file); return { json, path: file, name: path.parse(file).name, key: recents.keyOf({ path: file }) };
 });
 handle('recover', async id => {
   const dir = path.join(sessionsDir(), path.basename(id));
@@ -136,8 +136,8 @@ handle('save-dialog', async (name, kind) => {
 });
 handle('save', async (json, files, out) => {
   await saveProject(session, json, files, out);
-  await fsp.rm(path.join(session, 'project.json'), { force: true });
-  return { path: out, name: path.basename(out, '.' + EXT) };
+  await fsp.rm(path.join(session, 'project.json'), { force: true }); recents.opened(out);
+  return { key: recents.keyOf({ path: out }), path: out, name: path.basename(out, '.' + EXT) };
 });
 handle('save-copy', async (json, files, out) => { await saveProject(session, json, files, out); return { path: out, name: path.basename(out, '.' + EXT) }; });
 // Files for shared projects come from other people's computers, so only plain media names are accepted.
@@ -152,6 +152,10 @@ handle('autosave', async (json, meta) => {
   await fsp.writeFile(path.join(session, 'meta.json'), JSON.stringify(meta));
 });
 handle('close', async () => { forceClose = true; await cloud.unlive().catch(() => { }); await dropSession(session); if (cloud.stayOn()) stayInTray(); win.destroy(); win = null; });
+handle('recents', () => recents.all());
+handle('recent-joined', (sid, name, owner) => recents.joined(sid, name, owner));
+handle('recent-picture', (k, pic) => recents.picture(k, pic));
+handle('recent-remove', k => recents.remove(k));
 handle('releases', () => shell.openExternal('https://github.com/CoolJames54321/inkbirb#install'));
 handle('show-file', f => shell.showItemInFolder(f));
 

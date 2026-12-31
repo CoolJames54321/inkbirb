@@ -11,7 +11,7 @@ await K.press('o');await R();ok(r.s.layers.find(l=>l.id===r.layerId)?.type==='dr
 // object drawing holds exact place
 const box=await S(async()=>{const R=await import('./js/rig.js'),s=__app.S.p.scenes[__app.S.p.activeScene],l=s.layers.find(l=>l.name==='Mouth');return R.objectBox(s,l,0)});ok(Math.abs(box[4]-900)<6&&Math.abs(box[5]-300)<6,'new drawing stays where it was drawn '+box.slice(4));
 // timeline: swap at frame 5 then drag the cell
-for(let i=0;i<4;i++)await K.press('ArrowRight');await K.press('[');await R();ok(L('Mouth').cells.length===2,'drawing change on frame 5');const sc=await p.locator('.tl.rigs .tl-sc').boundingBox(),px=await S(()=>__app.animState().px),ry=async n=>{const b=await row(n).boundingBox();return b.y+b.height/2},T=async(f,n,dy=-6)=>[sc.x+9+(f+.5)*px,await ry(n)+dy];
+for(let i=0;i<4;i++)await K.press('ArrowRight');await K.press('[');await R();ok(L('Mouth').cells.length===2,'drawing change on frame 5');const sc=await p.locator('.tl-sc:visible').boundingBox(),px=await S(()=>__app.animState().px),ry=async n=>{const b=await row(n).boundingBox();return b.y+b.height/2},T=async(f,n,dy=-6)=>[sc.x+9+(f+.5)*px,await ry(n)+dy];
 await M.click(...await T(4,'Mouth'));await M.move(...await T(4,'Mouth'));await M.down();await M.move(...await T(7,'Mouth'),{steps:6});await M.up();await W();await R();ok(L('Mouth').cells.map(c=>c.f).join()==='0,7','drag a drawing change along the timeline '+L('Mouth').cells.map(c=>c.f));
 await M.click(...await T(7,'Mouth'));await K.press('Control+c');for(let i=0;i<8;i++)await K.press('ArrowRight');await K.press('Control+v');await W();await R();ok(L('Mouth').cells.length===3&&L('Mouth').cells.every(c=>c.d),'copy and paste drawing change '+JSON.stringify(L('Mouth').cells));
 // folder hide, lock
