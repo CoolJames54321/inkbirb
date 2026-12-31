@@ -56,14 +56,16 @@ main section { padding: 0 var(--edge); }
 .board h2 { margin-bottom: 14px; }
 .board img { margin-top: 26px; width: 100%; }
 
-.voices { margin-top: 110px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 64px; align-items: start; }
-.voices img { width: 230px; border: 1px solid #8d8d8d; }
-.voices h2 { margin: 6px 0 16px; }
-.voices .list { font: 400 clamp(25px, 2.9vw, 36px)/1.22 Londrina, Impact, sans-serif; color: var(--blue); max-width: none; margin: 30px 0 0; }
+.rig { margin-top: 110px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+.rig h2 { margin-bottom: 20px; }
+.rig figure { margin: 28px 0 0; display: flex; align-items: flex-end; gap: 16px; }
+.rig figure canvas { width: 160px; height: 156px; border: 1px solid #8d8d8d; display: block; }
+.stage canvas { display: block; width: 100%; height: 660px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-bottom: 9px solid var(--ink); }
+.ctl { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
-.cut { margin-top: 110px; }
+.cut { margin-top: 110px; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; align-items: center; }
 .cut h2 { margin-bottom: 14px; }
-.cut img { width: min(100%, 940px); margin: 26px 0 0 auto; }
+.cut img { width: 100%; }
 
 .last { margin-top: 100px !important; padding-bottom: 90px !important; }
 .last h2 { margin-bottom: 22px; }
@@ -95,10 +97,10 @@ footer span { margin-right: auto; }
   .intro p { font-size: 19px; }
   .get + span { display: block; margin: 10px 0 0; }
   .frames { width: 100%; } .frames button { flex: 1; width: auto; }
-  .anim { margin-top: 72px; } .anim .words, .voices, .steps { grid-template-columns: 1fr; gap: 20px; }
-  .board, .voices, .cut { margin-top: 76px; }
+  .anim { margin-top: 72px; } .anim .words, .rig, .cut, .steps { grid-template-columns: 1fr; gap: 20px; }
+  .board, .rig, .cut { margin-top: 76px; }
   .board { padding-top: 48px !important; }
-  .voices { grid-template-columns: 1fr; } .voices img { width: 230px; order: 2; }
+  .stage canvas { height: 440px; }
   .top .src { display: none; }
 }
 

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inkbirb</title>
-<meta name="description" content="Plan, draw, edit and add sound to a cartoon in one Windows program.">
+<meta name="description" content="Build a cartoon from storyboard to finished video in one Windows app and one project.">
 <meta property="og:title" content="Inkbirb">
-<meta property="og:description" content="Plan, draw, edit and add sound to a cartoon in one Windows program.">
+<meta property="og:description" content="Build a cartoon from storyboard to finished video in one Windows app and one project.">
 <meta property="og:image" content="https://inkbirb.pages.dev/img/share.jpg">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="stylesheet" href="style.css">
@@ -21,8 +21,8 @@
 
 <div class="paper">
   <div class="intro">
-    <h1>Make a cartoon on your PC</h1>
-    <p>Inkbirb is a Windows program for making cartoons. The storyboard, the drawing, the editing and the sound are all in the same place.</p>
+    <h1>Finish the cartoon you start</h1>
+    <p>Inkbirb takes you from the first storyboard panel to the finished video in one app and one project.</p>
     <a class="get" href="/download">Download for Windows</a>
   </div>
   <canvas id="flip" aria-label="A blue bird in red boots walking, drawn in 12 frames. You can draw on it."></canvas>
@@ -42,33 +42,37 @@
 <main>
 <section class="anim">
   <div class="words">
-    <h2>Draw every frame, or only the ones that matter</h2>
+    <h2>Every session moves the whole cartoon forward</h2>
     <div>
-      <p>Onion skins show the drawings before and after the one you're on. There's a stabilizer for shaky lines, and the paint bucket can close small gaps in your outlines.</p>
-      <p>When you don't want to redraw an arm 40 times, make it a smart object, join it to the body at the shoulder and pose it. Inkbirb fills in the frames between two poses, and you can bend the easing curve by hand.</p>
+      <p>When a cartoon is spread across several apps, an evening of work can leave you with one loose file and little sense of progress. That is where many projects stall.</p>
+      <p>Inkbirb keeps the storyboard, animation, editing and sound in a single project. You can build an entire cartoon from beginning to end without switching apps, and everything you finish is already part of it.</p>
     </div>
   </div>
-  <div class="wide"><img class="shot" src="img/animation.webp" srcset="img/animation-small.webp 1200w, img/animation.webp 2400w" sizes="(max-width: 1400px) 100vw, 1400px" width="2400" height="1500" alt="The Animation tab with the bird on frame 4, onion skins in red and blue, and four layers in the timeline"></div>
+  <div class="wide"><img class="shot" src="img/animation.webp" srcset="img/animation-small.webp 1200w, img/animation.webp 2400w" sizes="(max-width: 1400px) 100vw, 1400px" width="2400" height="1500" alt="Inkbirb with tabs for Storyboard, Animation, Video and Audio. The Animation tab shows the bird on frame 4 with onion skins and four layers."></div>
 </section>
 
 <section class="board">
-  <h2>Work out the story before you animate it</h2>
-  <p>Put panels, notes and checklists anywhere on the board. Arrows decide the order, so you can press play and watch the whole thing as rough drawings.</p>
+  <h2>Plan the story</h2>
+  <p>Arrange panels and notes on the board, join them with arrows, then press play to watch the story as rough drawings.</p>
   <img src="img/storyboard.webp" loading="lazy" width="1700" height="845" alt="A storyboard with four panels joined by arrows, a sticky note and a checklist">
 </section>
 
-<section class="voices">
-  <img src="img/voices.webp" loading="lazy" width="387" height="835" alt="The list of voices in the Audio tab">
-  <div>
-    <h2>Do all the voices yourself</h2>
-    <p>Record straight into a scene, then open the recording in the Audio tab to cut it, layer it or turn it into somebody else.</p>
-    <p class="list">Chipmunk, kid, giant, monster, robot, alien, ghost, telephone, old radio, megaphone, cave, big room, underwater, next room</p>
+<section class="rig">
+  <div class="tell">
+    <h2>Turn one drawing into a character that moves</h2>
+    <p>This bird is a single drawing. In Inkbirb you drag a box around a drawing and the bones are placed for you. There are no separate arms and legs to cut out.</p>
+    <p><b>Try it.</b> Drag a wing, a foot or the head. The round handle turns one joint.</p>
+    <figure><canvas id="drawing" width="384" height="375" role="img" aria-label="The bird as it was drawn, facing forward with its wings out"></canvas><figcaption>The only drawing used</figcaption></figure>
+  </div>
+  <div class="stage">
+    <canvas id="pose" tabindex="0" role="application" aria-label="A bird with bones that you can pose. Up and Down choose a joint, Left and Right turn it."></canvas>
+    <div class="ctl"><button class="txt" id="bones" type="button">Hide the bones</button><button class="txt" id="unpose" type="button">Back to the drawing</button></div>
   </div>
 </section>
 
 <section class="cut">
-  <h2>Cut it together and save an MP4</h2>
-  <p>Scenes go on the video timeline as they are. If you fix a drawing later, the video already has the fix. Add titles, transitions and sound, then export.</p>
+  <div><h2>Edit it, add sound, export</h2>
+  <p>Your scenes go straight onto the video timeline. Record voices, add music and titles, then save an MP4.</p></div>
   <img class="shot" src="img/video.webp" loading="lazy" width="1800" height="1125" alt="The Video tab with three scenes, a title and two sound tracks on the timeline">
 </section>
 
@@ -86,5 +90,6 @@
 </footer>
 <script src="bird.js"></script>
 <script src="flip.js"></script>
+<script src="pose.js"></script>
 </body>
 </html>

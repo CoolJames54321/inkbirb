@@ -4,6 +4,8 @@ import { layerTf, layerMat, layerById, matToTf, smartDraw, layerContent, shown, 
 import { objBox } from './raster.js';
 import { boxOf } from './transform.js';
 import { riggedBox } from './bones.js';
+import { solve, near, len, ang } from './solve.js';
+export { solve, near };
 
 let probe = null;
 export const isSmart = l => l?.type === 'smart';
@@ -25,7 +27,7 @@ export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
   for (const l of ls) { const B = objectBox(s, l, f), [u, v] = pt(inv(B), x, y), A = Math.abs(B[0] * B[3] - B[1] * B[2]); if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && A < area) { best = l; area = A; } } return best;
 }
 
-export const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI, pose = t => ({ ...Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]])), ...(t.b && { b: t.b }) });
+const pose = t => ({ ...Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]])), ...(t.b && { b: t.b }) });
 /** Position, scale and rotation inside a parent that put a layer at world matrix W. */
 export const toLocal = (s, l, W, PW) => { const [ax, ay] = anchorOf(s, l); return matToTf(mul(inv(PW), W), ax * 2, ay * 2); };
 /** Set part of a pose at frame f. With key, a keyframe is always made; otherwise only when the layer already has some. */
@@ -49,18 +51,6 @@ export const canAttach = (s, id, to) => id !== to && !!layerById(s, to) && !['au
 // ---------- bending: a chain of joints follows its last point
 /** Which parents bend when l is dragged, from the top down. Stops at parts that hold several others, like a body. */
 export function bendChain(s, l, max = 2) { const out = []; for (const p of ancestors(s, l)) { if (out.length >= max || p.pin === true || (p.pin !== false && kidsOf(s, p.id).length > 1)) break; out.unshift(p); } return out; }
-const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
-export function solve(J, target, side = 0) {
-  const n = J.length - 1, L = J.slice(1).map((p, i) => len(J[i], p)), reach = L.reduce((a, b) => a + b, 0), d = len(J[0], target), out = J.map(p => [...p]); if (n < 1) return out;
-  if (n === 2) {
-    const [a, b] = L, D = clamp(d, Math.abs(a - b) + 1e-3, a + b - 1e-3), base = d < 1e-6 ? ang(J[0], J[2]) : ang(J[0], target), c = (J[2][0] - J[0][0]) * (J[1][1] - J[0][1]) - (J[2][1] - J[0][1]) * (J[1][0] - J[0][0]), sg = side || (Math.abs(c) < 1e-3 * a * b ? 1 : Math.sign(c)), A = Math.acos(clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1)) * sg;
-    out[1] = [J[0][0] + Math.cos(base + A) * a, J[0][1] + Math.sin(base + A) * a]; out[2] = [J[0][0] + Math.cos(base) * D, J[0][1] + Math.sin(base) * D]; return out;
-  }
-  if (n === 1 || d >= reach) { const a = ang(J[0], target); let x = J[0]; for (let i = 0; i < n; i++) { x = [x[0] + Math.cos(a) * L[i], x[1] + Math.sin(a) * L[i]]; out[i + 1] = x; } return out; }
-  if (n > 2 && Math.max(...J.map(p => Math.abs((J[n][0] - J[0][0]) * (p[1] - J[0][1]) - (J[n][1] - J[0][1]) * (p[0] - J[0][0])))) < 1) for (let i = 1; i < n; i++) out[i][0] += i % 2, out[i][1] += .5; // a perfectly straight chain needs a nudge to start bending
-  const pull = (a, b, l) => { const k = l / (len(a, b) || 1e-6); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
-  for (let it = 0; it < 40; it++) { out[n] = [...target]; for (let i = n - 1; i >= 0; i--) out[i] = pull(out[i + 1], out[i], L[i]); out[0] = [...J[0]]; for (let i = 1; i <= n; i++) out[i] = pull(out[i - 1], out[i], L[i - 1]); if (len(out[n], target) < .05) break; } return out;
-}
 /** Start bending: returns a function from target point to [id, rotation] pairs. The dragged part keeps its own angle. */
 export function bender(s, l, f, chain) {
   const J = [...chain, l].map(x => anchorAt(s, x, f)); if (J.slice(1).some((p, i) => len(J[i], p) < 1.5)) return null; const old = chain.map((_, i) => ang(J[i], J[i + 1])), prev = chain.map(() => 0), all = [...chain, l], r0 = all.map(x => layerTf(x, f).r), sg = all.map(x => { const m = parentMat(s, x, f); return m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1; });
