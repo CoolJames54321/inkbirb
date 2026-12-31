@@ -6,7 +6,7 @@
 <title>Inkbirb</title>
 <meta name="description" content="Download Inkbirb for Windows 10 and 11.">
 <link rel="icon" href="favicon.ico" sizes="any">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=610489b7">
 </head>
 <body>
 <header class="top">
@@ -47,7 +47,7 @@
   <a href="/">Home</a>
   <a href="https://github.com/CoolJames54321/inkbirb">Source on GitHub</a>
 </footer>
-<script src="bird.js"></script>
+<script src="bird.js?v=a47779b9"></script>
 <script>
 (function () { var c = document.getElementById('off'), g = c.getContext('2d'); function draw() { var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1; c.width = r.width * d; c.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); Bird.draw(g, Bird.ground(9, r.width, r.height - 2, .29)); Bird.draw(g, Bird.frame(9, r.width * .8, r.height - 2, .29)); } window.addEventListener('resize', draw); draw(); })();
 </script>
