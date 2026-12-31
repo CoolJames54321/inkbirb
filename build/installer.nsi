@@ -51,7 +51,7 @@ Section
   WriteRegStr HKCU "Software\Classes\Inkbirb.Project\DefaultIcon" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "Software\Classes\Inkbirb.Project\shell\open\command" "" '"$INSTDIR\Inkbirb.exe" "%1"'
   WriteRegStr HKCU "${UN}" "DisplayName" "Inkbirb"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.10.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.10.1"
   WriteRegStr HKCU "${UN}" "Publisher" "Inkbirb"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall Inkbirb.exe"'
