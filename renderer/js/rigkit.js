@@ -1,6 +1,6 @@
 // Working with the bones of a smart rig: posing them, placing them, and the Rig panel.
 // Posing: drag any part of the drawing and the limb follows the pointer. The selected bone has a handle to turn and one to stretch it.
-// Placing (double-click a rig): click to add points and drag them, then connect them with bones. A point that is not connected holds or pulls the drawing by itself.
+// Placing (Add points and Connect points over the canvas): click to add points and drag them, then connect them with bones. A point that is not connected holds or pulls the drawing by itself.
 import { S, commit, endMerge } from './store.js';
 import { h, btn, num, check, menu, toast } from './ui.js';
 import { uid, mul, inv, pt, round, clamp, DEG } from './util.js';
@@ -18,7 +18,7 @@ export function rigKit(A, K) {
   const still = l => setup === l.id ? new Map(l.rig.bones.map(b => [b.id, { b, head: [b.x, b.y], tail: [b.x2, b.y2] }])) : posed(l), ready = l => isRig(l) && l.rig.bones.length > 0;
   const toRoot = x => { const r = rootOf(x.rig); if (r) { x.tf = { ...x.tf }; moveAnchor(x, round(r.x, 2), round(r.y, 2)); } }; // the whole object turns and scales around its root
   const leave = () => { if (!setup) return; setup = null; draft = null; hot = null; sel = null; spot = null; refresh(); P().redraw(); };
-  function enter(id) { const l = A.byId(id); if (!l) return; if (!K.free(l)) return toast(`“${l.name}” is locked.`); K.open(); setup = id; sel = null; spot = null; joining = false; hot = null; setTools({ tool: 'select' }); P().deselect(); refresh(); P().redraw(); }
+  function enter(id) { const l = A.byId(id); if (!l) return; if (!K.free(l)) return toast(`“${l.name}” is locked.`); K.open(); if (setup === id) return; if (!l.rig) commit('Add points', d => { L(d, id).rig = { bones: [], bend: 1 }; }); setup = id; sel = null; spot = null; joining = false; hot = null; setTools({ tool: 'select' }); P().deselect(); refresh(); P().redraw(); }
   const poseB = (l, base, list, label = 'Pose') => { const b = { ...base }; for (const [id, o] of list) b[id] = { ...REST, ...b[id], ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v, 4)])) }; K.poseAll([[l.id, { b }]], label); };
   /** Set one number of the selected bone's pose on this frame. */
   const setPoseOf = (id, o) => { const l = layer(); poseB(l, layerTf(l, cur()).b, [[id, o]]); };
@@ -95,7 +95,7 @@ export function rigKit(A, K) {
   const seg = (label, list, v, on) => h('div.segr', null, h('span', null, label), h('div.seg', { role: 'group', 'aria-label': label }, list.map(([id, t]) => h('button.tb' + (id === v ? '.on' : ''), { type: 'button', 'aria-pressed': String(id === v), onclick: () => on(id) }, t))));
 
   function paint() {
-    const l = layer(); if (setup && (l?.id !== setup || tools.tool !== 'select')) { setup = null; draft = null; spot = null; P().redraw(); } if (!K.on()) { sig = ''; return; } if (l && sel && !boneOf(l.rig, sel)) sel = null; if (l && spot && !spots(l).some(p => is(p.at, spot))) spot = null;
+    const l = layer(); if (setup && (l?.id !== setup || !isRig(l) || tools.tool !== 'select')) { setup = null; draft = null; spot = null; P().redraw(); } if (!K.on()) { sig = ''; return; } if (l && sel && !boneOf(l.rig, sel)) sel = null; if (l && spot && !spots(l).some(p => is(p.at, spot))) spot = null;
     if (!ready(l)) { const o = K.one(), now = ['none', o?.id, o?.name, o?.pin, setup, K.parts(o)].join('|'); if (now === sig) return; sig = now; return panel.replaceChildren(...( o ? [h('b.tn', null, o.name), ...K.side(o)] : [h('p', null, 'Nothing selected')])); }
     const b = bone(), tf = layerTf(l, cur()), now = [l.id, l.name, setup, b?.id, spot, heat, cur(), JSON.stringify(l.rig), JSON.stringify(b && poseBone(tf, b.id))].join('|'); if (now === sig) return; if (sig && panel.contains(document.activeElement) && document.activeElement.matches('.nu,.sl')) return; sig = now;
     const pc = { unit: '%' }, two = (...x) => h('div.two', null, ...x), soft = num({ label: 'Joint softness', title: 'Low for sharp elbows, high for tails and noodles', value: (l.rig.bend ?? 1) * 100, min: 20, max: 300, curve: 2, ...pc, on: x => change('Joint softness', rig => { rig.bend = x / 100; }, 'rrbend'), end: endMerge }); if (!b) return panel.replaceChildren(...[h('b.tn', null, l.name), soft, setup && spot && h('div.bs2', null, reroot(l.rig, ...spot) && h('button.tb', { type: 'button', title: 'The point that stays put while the bones connected to it turn', onclick: () => setRoot(spot) }, 'Make this the fixed point'), btn('trash-2', 'Delete point', remove, { key: 'Del', size: 16 }))].filter(Boolean));
