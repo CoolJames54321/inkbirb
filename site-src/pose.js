@@ -53,7 +53,7 @@ function begin(c) {
   // wave once when it scrolls into view, so it is clear that it moves
   const up = rig.bones.filter(b => b.parent && b.x2 > 470 && b.y2 < 300).pop();
   if (up && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const io = new IntersectionObserver(es => { if (!es[0].isIntersecting || touched) return; io.disconnect(); const t0 = performance.now(), step = t => { const k = (t - t0) / 2200; if (k >= 1) { pose = {}; wave = 0; return draw(); } pose = { [up.id]: { ...REST, r: Math.sin(k * TAU * 3) * .5 * Math.sin(k * Math.PI) } }; draw(); wave = requestAnimationFrame(step); }; wave = requestAnimationFrame(step); }, { threshold: .7 }); io.observe(c); }
-  c.rig = { rig, screen: id => solved() && [scr(solved().get(id).head), scr(solved().get(id).tail)], knob: () => sel && knob(solved().get(sel)) };
+  c.rig = { rig, sel: () => sel, screen: id => solved() && [scr(solved().get(id).head), scr(solved().get(id).tail)], knob: () => sel && knob(solved().get(sel)) };
 }
 const still = document.getElementById('drawing'); if (still) { const g = still.getContext('2d'), k = still.width / W; g.setTransform(k, 0, 0, k, 0, 0); bird(g); }
 const stage = document.getElementById('pose'); if (stage) begin(stage);

@@ -24,14 +24,29 @@ export function removeItems(d, ids) {
   const { next, prev } = flowOrder({ items: JSON.parse(JSON.stringify(d.board.items)) }), pairs = []; for (const id of ids) if (prev.has(id) && !ids.has(prev.get(id))) { let n = next.get(id); while (n && ids.has(n)) n = next.get(n); if (n) pairs.push([prev.get(id), n]); }
   d.board.items = d.board.items.filter(i => !ids.has(i.id) && !ids.has(i.from) && !ids.has(i.to)); for (const [a, b] of pairs) linkOrder(d, a, b);
 }
-/** Every sound that plays with a board: ones dropped onto it and ones joined by an arrow. */
+/** Every sound that plays with a board. Sounds are items of their own, joined to the board by an arrow. */
 export function boardAudio(p, it) {
-  const get = id => p.board.items.find(i => i.id === id), out = (it.audio || []).map(a => ({ ...a }));
-  for (const a of p.board.items) if (a.type === 'arrow' && (a.from === it.id || a.to === it.id)) { const o = get(a.from === it.id ? a.to : a.from); if (o?.type === 'audio') out.push({ id: a.id, asset: o.asset, at: a.at || 0, vol: a.vol ?? 1, stop: a.stop, arrow: true }); } return out;
+  const get = id => p.board.items.find(i => i.id === id), out = [];
+  for (const a of p.board.items) if (a.type === 'arrow' && (a.from === it.id || a.to === it.id)) { const o = get(a.from === it.id ? a.to : a.from); if (o?.type === 'audio') out.push({ id: a.id, asset: o.asset, at: a.at || 0, vol: a.vol ?? 1, stop: a.stop }); } return out;
+}
+export const SOUND = { w: 280, h: 46 };
+/** An empty place for a w x h item next to box A: below it first, then above and to the sides. */
+export function freeSpot(boxes, A, w, h) {
+  const x = A.x + (A.w - w) / 2, gap = 44, clear = (px, py) => !boxes.some(b => px < b.x + b.w + 12 && px + w + 12 > b.x && py < b.y + b.h + 12 && py + h + 12 > b.y);
+  for (let k = 0; k < 40; k++) { const d = k * (h + 14); for (const q of [[x, A.y + A.h + gap + d], [x, A.y - gap - h - d], [A.x - gap - w, A.y + d], [A.x + A.w + gap, A.y + d]]) if (clear(...q)) return q.map(Math.round); } return [x, A.y + A.h + gap].map(Math.round);
+}
+/** Put sounds next to a board in a draft, each with an arrow to it. boxOf gives the area an item covers. */
+export function addSounds(d, board, sounds, boxOf) {
+  const boxes = d.board.items.filter(i => i.type !== 'arrow' && i.type !== 'section').map(boxOf), A = boxOf(board), ids = []; for (const { asset, id: _id, ...o } of sounds) { const [x, y] = freeSpot(boxes, A, SOUND.w, SOUND.h), id = uid('b'); boxes.push({ x, y, ...SOUND }); d.board.items.push({ id, type: 'audio', asset, x, y, w: SOUND.w }, { id: uid('b'), type: 'arrow', from: id, to: board.id, ...o }); ids.push(id); } return ids;
+}
+/** Sounds used to be stored inside a board. Older projects get a sound item and an arrow for each. */
+function splitSounds(p) {
+  const high = i => { if (i.h) return i.h; if (i.type === 'audio') return SOUND.h; const o = i.type === 'panel' ? p.drawings[i.asset] : i.type === 'scene' ? { w: p.scenes[i.asset]?.ow, h: p.scenes[i.asset]?.oh } : i.ar ? { w: i.ar, h: 1 } : null; return o?.w ? i.w * o.h / o.w + 24 + (i.caption ? 40 : 0) : 160; }, box = i => ({ x: i.x, y: i.y, w: i.w, h: high(i) });
+  for (const i of [...p.board.items]) { if (i.audio?.length) addSounds(p, i, i.audio, box); delete i.audio; } return p;
 }
 /** Projects saved before arrows set the order get arrows matching their old order. */
 export function upgradeBoard(p) {
-  if (p.board.flow) return p; p.board.flow = 1; const get = id => p.board.items.find(i => i.id === id), has = p.board.items.some(a => a.type === 'arrow' && arrowKind(a, get) === 'order');
+  splitSounds(p); if (p.board.flow) return p; p.board.flow = 1; const get = id => p.board.items.find(i => i.id === id), has = p.board.items.some(a => a.type === 'arrow' && arrowKind(a, get) === 'order');
   if (!has) { const l = p.board.items.filter(i => i.inReel).sort((a, b) => a.order - b.order); for (let i = 1; i < l.length; i++) p.board.items.push({ id: uid('b'), type: 'arrow', from: l[i - 1].id, to: l[i].id }); }
   for (const i of p.board.items) { delete i.inReel; delete i.order; } return p;
 }
