@@ -4,14 +4,13 @@ export const PIC = ['panel', 'image', 'scene', 'video'];
 /** What an arrow means: 'order' between boards, 'audio' between a sound and a board, otherwise a plain 'link'. */
 export function arrowKind(a, get) { const f = get(a.from)?.type, t = get(a.to)?.type, p = PIC.includes(f), q = PIC.includes(t); return p && q ? 'order' : (p && t === 'audio') || (q && f === 'audio') ? 'audio' : 'link'; }
 const memo = new WeakMap(), reading = (a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x;
-/** list: boards in preview order. loose: boards no arrow leads to or from. */
+/** list: boards in preview order. loose: boards not joined to another board by an arrow, which the preview ignores. */
 export function flowOrder(board) {
   let r = memo.get(board.items); if (r) return r; const by = new Map(board.items.map(i => [i.id, i])), next = new Map(), prev = new Map(), get = id => by.get(id);
   for (const a of board.items) if (a.type === 'arrow' && arrowKind(a, get) === 'order' && !next.has(a.from) && !prev.has(a.to)) { next.set(a.from, a.to); prev.set(a.to, a.from); }
   const pics = board.items.filter(i => PIC.includes(i.type)), list = [], seen = new Set(), walk = id => { while (id && !seen.has(id)) { seen.add(id); list.push(by.get(id)); id = next.get(id); } };
   for (const s of pics.filter(i => next.has(i.id) && !prev.has(i.id)).sort(reading)) walk(s.id); for (const s of pics.filter(i => next.has(i.id) && !seen.has(i.id)).sort(reading)) walk(s.id);
-  let loose = pics.filter(i => !seen.has(i.id)).sort(reading); if (!list.length) { list.push(...loose.filter(i => i.type === 'panel')); loose = loose.filter(i => i.type !== 'panel'); } // with no arrows yet, panels play in reading order
-  r = { list, loose, next, prev, linked: next.size > 0 }; memo.set(board.items, r); return r;
+  r = { list, loose: pics.filter(i => !seen.has(i.id)).sort(reading), next, prev }; memo.set(board.items, r); return r;
 }
 /** Connect two boards in a draft. Each board has one next and one previous, so older arrows in the way are replaced. */
 export function linkOrder(d, from, to, id = uid('b')) {
