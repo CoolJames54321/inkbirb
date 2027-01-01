@@ -5,7 +5,7 @@ import { cell } from './raster.js';
 import { pending, waiting, image, mediaUrl, peaks, actx, audioBuffer, settle } from './media.js';
 import { schedule } from './sequence.js';
 import { renderScene, createScene } from './scene.js';
-import { objectBox, isSmart } from './rig.js';
+import { objectBox, isSmart } from './objects.js';
 import { fitMat } from './scene.js';
 
 export const nav = {}; // filled in by app.js: tab, openScene, openDrawing

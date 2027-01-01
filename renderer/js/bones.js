@@ -20,7 +20,6 @@ export const angleOf = b => Math.atan2(b.y2 - b.y, b.x2 - b.x);
 export const poseBone = (tf, id) => ({ ...REST, ...tf?.b?.[id] });
 /** Bones from the root outwards, so a parent always comes before what hangs from it. */
 export function ordered(rig) { const out = rig.bones.filter(b => !boneOf(rig, b.parent)); for (let i = 0; i < out.length; i++) for (const k of kids(rig, out[i].id)) if (!out.includes(k)) out.push(k); return out; }
-export function under(rig, id) { const out = [boneOf(rig, id)].filter(Boolean); for (let i = 0; i < out.length; i++) for (const k of kids(rig, out[i].id)) if (!out.includes(k)) out.push(k); return out; }
 
 /** Poses halfway between two keyframes. */
 export function mixPose(a, b, t) {
@@ -190,54 +189,5 @@ function kept(objs, rig, key, make) { let e = done.get(objs); if (!e || e.rig !=
 export function rigged(l, objs, f, at, W, H) {
   if (!isRig(l) || !l.rig.bones.length || !objs?.length) return null; const P = solvePose(l.rig, f, at); if (still(P)) return null; const M = meshOf(l.rig, objs, W, H); if (!M) return null; const id = [...P.values()].flatMap(o => [...o.G, o.b.ends].map(sig)).join(); let pts; const make = (s, T, lim) => { if (!pts) { const memo = new Map(); pts = M.groups.map(g => bend(M, g, P, memo)); } const list = M.groups.map((g, i) => [g, pts[i], sourceAt(g.objs, { box: cell(g.objs, W, H) || gridOf(objs, W, H).box }, s, W, H)]).filter(x => x[2]); return list.length ? paint(list, T, lim) : null; };
   const one = () => kept(objs, l.rig, id, () => make(1, ID, limits(W, H))) || { c: mkCanvas(1, 1), x: 0, y: 0, w: 1, h: 1 };
-  return { get c() { return one().c; }, get x() { return one().x; }, get y() { return one().y; }, get w() { return one().w; }, get h() { return one().h; },
-    /** The same picture painted straight at output size, so it is as sharp as an unbent drawing. */
-    warp: (T, cw, ch) => kept(objs, l.rig, id + '|' + T.map(sig).join() + '|' + cw + 'x' + ch, () => { const k = Math.max(Math.hypot(T[0], T[1]), Math.hypot(T[2], T[3])), b = gridOf(objs, W, H).box, big = 3200 / Math.max(b.w, b.h); return make(Math.min(big, 2 ** (Math.ceil(Math.log2(Math.max(.1, k)) * 2) / 2)), T, { x: 0, y: 0, x2: cw, y2: ch }); }) };
-}
-/** Area the drawing covers after bending. */
-export function riggedBox(l, objs, f, at, W, H) {
-  if (!isRig(l) || !l.rig.bones.length || !objs?.length) return null; const P = solvePose(l.rig, f, at), M = !still(P) && meshOf(l.rig, objs, W, H); if (!M) return null; let u = null; for (const g of M.groups) { const p = bend(M, g, P); for (let i = 0; i < p.length; i += 2) u = union(u, { x: p[i], y: p[i + 1], x2: p[i], y2: p[i + 1] }); } const e = M.step; return u && u.x2 - u.x > e * 4 && u.y2 - u.y > e * 4 ? { x: u.x + e, y: u.y + e, x2: u.x2 - e, y2: u.y2 - e } : u;
-}
-/** The bone that holds the drawing at a point, for grabbing the drawing itself instead of a bone. Null where nothing holds it. */
-export function boneAt(M, P, x, y) {
-  const memo = new Map(), side = (p, a, b) => (p[b * 2] - p[a * 2]) * (y - p[a * 2 + 1]) - (p[b * 2 + 1] - p[a * 2 + 1]) * (x - p[a * 2]), within = (p, a, b, c) => { const u = side(p, a, b), v = side(p, b, c), w = side(p, c, a); return (u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0); };
-  for (const g of [...M.groups].reverse()) { const p = bend(M, g, P, memo); for (let i = g.cells.length - 1; i >= 0; i--) { const [a, b, c, d] = g.cells[i]; if (within(p, a, b, c) || within(p, b, d, c)) { const l = [a, b, c, d].map(v => g.own[v]), k = l.find(o => l.filter(q => q === o).length > 1) ?? l[0]; return k < 0 || k >= M.nb ? null : M.ids[k]; } } } return null;
-}
-
-// ---------- points and bones
-const same = (a, x, y) => Math.hypot(a[0] - x, a[1] - y) < 1.5;
-/** Every point of a rig: { x, y, from: bones that start there, to: bones that end there }. */
-export function pointsOf(rig) {
-  const out = [], see = (x, y) => { let p = out.find(q => same([q.x, q.y], x, y)); if (!p) out.push(p = { x, y, from: [], to: [] }); return p; }; for (const b of rig.bones) { see(b.x, b.y).from.push(b); if (!isPoint(b)) see(b.x2, b.y2).to.push(b); } return out;
-}
-const named = rig => { let n = 1; while (rig.bones.some(b => b.name === `Bone ${n}`)) n++; return `Bone ${n}`; }, lone = (rig, p) => p.to.length ? null : p.from.find(isPoint) || null;
-export function addPoint(rig, x, y, id) { rig.bones.push({ id, name: named(rig), parent: null, x, y, x2: x, y2: y }); }
-/** All bones that move together with a bone. */
-function group(rig, b) { const out = new Set([b]); for (let go = true; go;) { go = false; for (const q of rig.bones) if (!out.has(q) && [...out].some(o => q.parent === o.id || o.parent === q.id || (!isPoint(q) && !isPoint(o) && [[q.x, q.y], [q.x2, q.y2]].some(e => same(e, o.x, o.y) || same(e, o.x2, o.y2))))) { out.add(q); go = true; } } return out; }
-const joined = (rig, set) => [...set].every(b => !b.parent || !set.has(boneOf(rig, b.parent)) || same([b.x, b.y], boneOf(rig, b.parent).x2, boneOf(rig, b.parent).y2)); // older rigs have limbs that start beside the bone they hang from
-/** Turn the bones of a group so that they all lead away from one point. */
-function lead(rig, set, x, y) { const left = new Set([...set].filter(b => !isPoint(b))), Q = [[x, y, null]]; while (Q.length) { const [a, b, up] = Q.shift(); for (const o of [...left]) { const head = same([o.x, o.y], a, b); if (!head && !same([o.x2, o.y2], a, b)) continue; left.delete(o); if (!head) [o.x, o.y, o.x2, o.y2] = [o.x2, o.y2, o.x, o.y]; o.parent = up; Q.push([o.x2, o.y2, o.id]); } } }
-/** Connect two points with a bone. False when they already are. thick(x, y): how thick the drawing is there; the thickest end of a new limb stays put. */
-export function connect(rig, p, q, id, thick, keep) {
-  const of = r => r.to[0] || r.from.find(b => !isPoint(b)) || null, a = of(p), b = of(q); if (p === q || (a && b && group(rig, a).has(b))) return false; const A = a && group(rig, a), Q = b && group(rig, b), gone = [lone(rig, p), lone(rig, q)].filter(Boolean), n = { ...BONE_OF(gone[1] || gone[0]), id, name: (gone[1] || gone[0])?.name || named(rig), parent: null, x: p.x, y: p.y, x2: q.x, y2: q.y };
-  rig.bones = rig.bones.filter(o => !gone.includes(o)); let up = p.to[0]?.id || null; if (Q && joined(rig, Q)) lead(rig, Q, q.x, q.y); else if (Q && A && joined(rig, A)) { lead(rig, A, p.x, p.y); [n.x, n.y, n.x2, n.y2] = [q.x, q.y, p.x, p.y]; up = q.to[0]?.id || null; for (const o of A) if (!o.parent) o.parent = id; }
-  n.parent = up; rig.bones.push(n); if (Q) for (const o of Q) if (o !== n && !o.parent && same([o.x, o.y], n.x2, n.y2)) o.parent = id;
-  const all = group(rig, n); if (!keep && !rig.fixed && joined(rig, all)) { let best = null, v = -1; for (const o of pointsOf({ bones: [...all] })) { const t = thick(o.x, o.y) * (o.from.length + o.to.length > 2 ? 1.5 : 1); if (t > v * 1.02) { v = t; best = o; } } lead(rig, all, best.x, best.y); } return true;
-}
-const BONE_OF = b => { const o = { ...b }; for (const k of ['x', 'y', 'x2', 'y2', 'parent', 'id', 'name']) delete o[k]; return o; };
-/** Move a point. Every bone that meets there comes along. */
-export function movePoint(rig, x0, y0, x, y) { for (const b of rig.bones) { const h = same([b.x, b.y], x0, y0), t = same([b.x2, b.y2], x0, y0); if (h) { b.x = x; b.y = y; } if (t) { b.x2 = x; b.y2 = y; } } }
-/** Remove a bone. Its points stay, unless drop says to remove the one there. */
-export function dropBone(rig, id, uid, drop) {
-  const b = boneOf(rig, id); if (!b) return; rig.bones = rig.bones.filter(o => o !== b); for (const k of rig.bones) if (k.parent === id) k.parent = same([k.x, k.y], b.x2, b.y2) ? null : b.parent; if (isPoint(b)) return; const left = pointsOf(rig); for (const [x, y] of [[b.x, b.y], [b.x2, b.y2]]) if (!(drop && same(drop, x, y)) && !left.some(p => same([p.x, p.y], x, y))) addPoint(rig, x, y, uid('b'));
-}
-export function dropPoint(rig, p, uid) { for (const b of [...p.from, ...p.to]) dropBone(rig, b.id, uid, [p.x, p.y]); }
-/** Make a point the one its bones turn around. Returns a new rig without touching the old one, or null when nothing changes. */
-export function reroot(rig, x, y) {
-  const next = { ...rig, fixed: true, bones: rig.bones.map(b => ({ ...b })) }, p = pointsOf(next).find(q => same([q.x, q.y], x, y)), b = p && [...p.from, ...p.to].find(o => !isPoint(o)); if (!b) return null; const g = group(next, b); if (!joined(next, g) || (!p.to.length && p.from.every(o => !o.parent))) return null; lead(next, g, p.x, p.y); return next;
-}
-/** The pose that looks the same after reroot. */
-export function reposed(rig, next, b) {
-  const plain = r => ({ ...r, bones: r.bones.map(q => ({ ...q, lag: 0, sway: 0, limit: false })) }), A = solvePose(plain(rig), 0, () => ({ b })), out = {}, N = plain(next), rot = new Map();
-  for (const q of ordered(N)) { const was = A.get(q.id), t = { ...BONE, ...q }.turn, p = poseBone({ b }, q.id); out[q.id] = { r: was.rot - (rot.get(q.parent) || 0) * t, l: p.l, w: p.w, x: q.parent ? 0 : p.x, y: q.parent ? 0 : p.y }; rot.set(q.id, was.rot); if (!q.parent) { const z = carry(was, q.x, q.y); out[q.id].x = z[0] - q.x; out[q.id].y = z[1] - q.y; } } return out;
+  return { id, get c() { return one().c; }, get x() { return one().x; }, get y() { return one().y; }, get w() { return one().w; }, get h() { return one().h; } };
 }

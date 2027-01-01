@@ -3,9 +3,8 @@ import { mul, inv, pt, ID, union, clamp, mkCanvas } from './util.js';
 import { layerTf, layerMat, layerById, matToTf, smartDraw, layerContent, shown, TF } from './scene.js';
 import { objBox } from './raster.js';
 import { boxOf } from './transform.js';
-import { riggedBox } from './bones.js';
-import { solve, near, len, ang } from './solve.js';
-export { solve, near };
+/** The angle to, plus or minus full turns, that is closest to r. */
+export const near = (r, to) => r + Math.round((to - r) / (2 * Math.PI)) * 2 * Math.PI;
 
 let probe = null;
 export const isSmart = l => l?.type === 'smart';
@@ -18,7 +17,7 @@ export const rigOf = (s, l) => subtree(s, (ancestors(s, l).pop() || l).id);
 export const anchorOf = (s, l) => [l.ax ?? s.w / 2, l.ay ?? s.h / 2];
 export const anchorAt = (s, l, f) => pt(layerMat(l, f, s), ...anchorOf(s, l));
 /** Area covered by the drawing a smart object shows, in its own space. */
-export function boundsOf(s, l, f) { let u = riggedBox(l, smartDraw(l, f)?.objs, f, x => layerTf(l, x), s.w, s.h); if (u) return u; for (const o of smartDraw(l, f)?.objs || []) u = union(u, objBox(o)); if (u && u.x2 - u.x > .5) return u; const [x, y] = anchorOf(s, l); return { x: x - 40, y: y - 40, x2: x + 40, y2: y + 40 }; }
+export function boundsOf(s, l, f) { let u = null; for (const o of smartDraw(l, f)?.objs || []) u = union(u, objBox(o)); if (u && u.x2 - u.x > .5) return u; const [x, y] = anchorOf(s, l); return { x: x - 40, y: y - 40, x2: x + 40, y2: y + 40 }; }
 export const objectBox = (s, l, f) => mul(layerMat(l, f, s), boxOf(boundsOf(s, l, f)));
 /** The smart object under a canvas point: drawn pixels first, then the smallest box, so outlines can be clicked inside. */
 export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
@@ -27,7 +26,7 @@ export function objectAt(s, f, x, y, ok = () => true, tol = 2) {
   for (const l of ls) { const B = objectBox(s, l, f), [u, v] = pt(inv(B), x, y), A = Math.abs(B[0] * B[3] - B[1] * B[2]); if (u >= 0 && u <= 1 && v >= 0 && v <= 1 && A < area) { best = l; area = A; } } return best;
 }
 
-const pose = t => ({ ...Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]])), ...(t.b && { b: t.b }) });
+const pose = t => Object.fromEntries(Object.keys(TF).map(k => [k, t[k] ?? TF[k]]));
 /** Position, scale and rotation inside a parent that put a layer at world matrix W. */
 export const toLocal = (s, l, W, PW) => { const [ax, ay] = anchorOf(s, l); return matToTf(mul(inv(PW), W), ax * 2, ay * 2); };
 /** Set part of a pose at frame f. With key, a keyframe is always made; otherwise only when the layer already has some. */
@@ -47,17 +46,6 @@ export function attach(s, l, to, cur) {
   if (o.keys.length) l.keys = o.keys.map((k, i) => ({ ...k, ...at(fs[i]) })); else l.tf = { ...TF, ...o.tf, ...at(cur) }; l.parent = p ? p.id : null;
 }
 export const canAttach = (s, id, to) => id !== to && !!layerById(s, to) && !['audio', 'folder', 'video'].includes(layerById(s, to).type) && !subtree(s, id).some(l => l.id === to);
-
-// ---------- bending: a chain of joints follows its last point
-/** Which parents bend when l is dragged, from the top down. Stops at parts that hold several others, like a body. */
-export function bendChain(s, l, max = 2) { const out = []; for (const p of ancestors(s, l)) { if (out.length >= max || p.pin === true || (p.pin !== false && kidsOf(s, p.id).length > 1)) break; out.unshift(p); } return out; }
-/** Start bending: returns a function from target point to [id, rotation] pairs. The dragged part keeps its own angle. */
-export function bender(s, l, f, chain) {
-  const J = [...chain, l].map(x => anchorAt(s, x, f)); if (J.slice(1).some((p, i) => len(J[i], p) < 1.5)) return null; const old = chain.map((_, i) => ang(J[i], J[i + 1])), prev = chain.map(() => 0), all = [...chain, l], r0 = all.map(x => layerTf(x, f).r), sg = all.map(x => { const m = parentMat(s, x, f); return m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1; });
-  const run = (target, side) => { const N = solve(J, target, side), D = old.map((a, i) => prev[i] = near(ang(N[i], N[i + 1]) - a, prev[i])); return all.map((x, i) => [x.id, r0[i] + sg[i] * ((D[i] ?? 0) - (i ? D[i - 1] : 0))]); }; run.J = J; return run;
-}
-/** The same reach with the middle joint on the other side. */
-export function flipBend(s, l, f, chain) { const b = chain.length === 2 && bender(s, l, f, chain); if (!b) return null; const J = b.J, c = (J[2][0] - J[0][0]) * (J[1][1] - J[0][1]) - (J[2][1] - J[0][1]) * (J[1][0] - J[0][0]); return b(J[2], c > 0 ? -1 : 1); }
 
 // ---------- folders: a folder is a row in the layer list, and its layers come right after it
 export function tidyFolders(sc) { const F = new Set(sc.layers.filter(l => l.type === 'folder').map(l => l.id)); for (const l of sc.layers) if (l.folder && (!F.has(l.folder) || l.type === 'folder')) l.folder = null; const out = sc.layers.flatMap(l => l.folder ? [] : l.type === 'folder' ? [l, ...sc.layers.filter(k => k.folder === l.id)] : [l]); if (out.some((l, i) => l !== sc.layers[i])) sc.layers = out; }

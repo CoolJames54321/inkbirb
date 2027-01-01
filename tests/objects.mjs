@@ -1,8 +1,8 @@
-// Checks the pose maths and easing curves without opening the app. Run: node tests/rig.mjs
+// Checks the pose maths and easing curves without opening the app. Run: node tests/objects.mjs
 globalThis.addEventListener = () => {}; globalThis.window = globalThis; globalThis.native = {}; globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }), style: {} }), addEventListener() {}, querySelector() { return null; } };
 globalThis.AudioContext = class {}; globalThis.Image = class {}; globalThis.Path2D = class {};
-const { newLayer, layerMat, layerTf, layerById } = await import('../renderer/js/scene.js'), R = await import('../renderer/js/rig.js'), { ease, easePoints, curveAt, EASES, pt } = await import('../renderer/js/util.js');
+const { newLayer, layerMat, layerTf, layerById } = await import('../renderer/js/scene.js'), R = await import('../renderer/js/objects.js'), { ease, easePoints, curveAt, EASES, pt } = await import('../renderer/js/util.js');
 let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; }, near = (a, b, e = .01) => a.every((v, i) => Math.abs(v - b[i]) < e), copy = o => JSON.parse(JSON.stringify(o));
 const mk = (id, ax, ay, o = {}) => ({ ...newLayer(id, { type: 'smart', draws: [{ id: 'd' + id, name: 'D', objs: [] }], cells: [{ f: 0, d: 'd' + id }], ax, ay }), id, ...o });
 const s = { w: 800, h: 600, fps: 12, len: 24, cam: { keys: [] }, layers: [mk('body', 400, 300), mk('upper', 420, 250), mk('fore', 500, 250), mk('hand', 580, 250)] }, L = id => layerById(s, id), corners = (l, f) => [[0, 0], [100, 0], [0, 100]].flatMap(p => pt(layerMat(l, f, s), ...p));
@@ -11,9 +11,6 @@ for (const [k, p] of [['upper', 'body'], ['fore', 'upper'], ['hand', 'fore']]) {
 { const c = copy(s), l = layerById(c, 'upper'), a = corners(L('upper'), 5); R.attach(s, l, null, 5); ok(near([[0, 0], [100, 0], [0, 100]].flatMap(p => pt(layerMat(l, 5, c), ...p)), a), 'detach without moving'); }
 ok(!R.canAttach(s, 'body', 'hand') && R.canAttach(s, 'hand', 'body'), 'no loops');
 for (const f of [0, 5]) { const l = L('fore'); R.setPose(l, f, { r: .3 + f }, true); } { const a = [0, 3, 5].flatMap(f => corners(L('fore'), f)); R.moveAnchor(L('fore'), 520, 300); const b = [0, 5].flatMap(f => corners(L('fore'), f)); ok(near(b, [...a.slice(0, 6), ...a.slice(12)]), 'moving the anchor keeps every keyframe in place'); R.moveAnchor(L('fore'), 500, 250); }
-{ const f = 0, h = L('hand'), chain = R.bendChain(s, h, 2); ok(chain.map(l => l.id).join() === 'upper,fore', 'bends forearm and upper arm: ' + chain.map(l => l.id)); const b = R.bender(s, h, f, chain), a = R.anchorAt(s, h, f), A = R.anchorAt(s, L('upper'), f), want = [A[0] + 60, A[1] + 110], ang = () => { const m = layerMat(L('hand'), f, s); return Math.atan2(m[1], m[0]); }, g = ang();
-  for (let i = 1; i <= 20; i++) for (const [id, r] of b([a[0] + (want[0] - a[0]) * i / 20, a[1] + (want[1] - a[1]) * i / 20])) R.setPose(L(id), f, { r }, true); ok(near(R.anchorAt(s, h, f), want, .5), 'hand reaches the pointer'); ok(Math.abs(ang() - g) < .01, 'hand keeps its angle'); const e0 = R.anchorAt(s, L('fore'), f); for (const [id, r] of R.flipBend(s, h, f, chain)) R.setPose(L(id), f, { r }, true); ok(near(R.anchorAt(s, h, f), want, .5) && !near(R.anchorAt(s, L('fore'), f), e0, 5), 'flip bend moves the elbow, not the hand'); }
-{ const o = R.solve([[0, 0], [50, 0], [100, 0], [150, 0], [200, 0]], [60, 90]); ok(near(o[4], [60, 90], .5) && o.slice(1).every((p, i) => Math.abs(Math.hypot(p[0] - o[i][0], p[1] - o[i][1]) - 50) < .5), 'long chain bends'); }
 { const l = mk('q', 0, 0); R.setPose(l, 5, { x: 0 }, true); R.setPose(l, 10, { x: 100 }, true); ok(l.keys.every(k => k.e === 'linear') && layerTf(l, 7.5).x === 50, 'new keys move evenly'); }
 { // turning takes the short way
   const D = Math.PI / 180, l = mk('t', 0, 0), span = (l, a, b) => { let lo = 1e9, hi = -1e9; for (let f = a; f <= b; f += .1) { const r = layerTf(l, f).r; lo = Math.min(lo, r); hi = Math.max(hi, r); } return (hi - lo) / D; };
