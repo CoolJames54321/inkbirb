@@ -9,7 +9,7 @@
 <meta property="og:description" content="Build a cartoon from storyboard to finished video in one Windows app and one project.">
 <meta property="og:image" content="https://inkbirb.pages.dev/img/share.jpg">
 <link rel="icon" href="favicon.ico" sizes="any">
-<link rel="stylesheet" href="style.css?v=610489b7">
+<link rel="stylesheet" href="style.css?v=64d800eb">
 </head>
 <body>
 <header class="top">
@@ -48,7 +48,7 @@
       <p>Inkbirb keeps the storyboard, animation, editing and sound in a single project. You can build an entire cartoon from beginning to end without switching apps, and everything you finish is already part of it.</p>
     </div>
   </div>
-  <div class="wide"><img class="shot" src="img/animation.webp?v=4768868b" srcset="img/animation-small.webp?v=4fc8336a 1200w, img/animation.webp?v=4768868b 2400w" sizes="(max-width: 1400px) 100vw, 1400px" width="2400" height="1500" alt="Inkbirb with tabs for Storyboard, Animation, Video and Audio. The Animation tab shows the bird on frame 4 with onion skins and four layers."></div>
+  <div class="wide"><img class="shot" src="img/animation.webp?v=90934f97" srcset="img/animation-small.webp?v=84ca3b5e 1200w, img/animation.webp?v=90934f97 2400w" sizes="(max-width: 1400px) 100vw, 1400px" width="2400" height="1500" alt="Inkbirb with tabs for Storyboard, Animation, Video and Audio. The Animation tab shows the bird on frame 4 with onion skins and four layers."></div>
 </section>
 
 <section class="board">
@@ -57,16 +57,15 @@
   <img src="img/storyboard.webp?v=bd9024e3" loading="lazy" width="1700" height="845" alt="A storyboard with four panels joined by arrows, a sticky note and a checklist">
 </section>
 
-<section class="rig">
+<section class="byhand">
   <div class="tell">
-    <h2>Turn one drawing into a character that moves</h2>
-    <p>This bird is a single drawing. In Inkbirb you click where a drawing should bend, connect the points, and drag. There are no separate arms and legs to cut out.</p>
-    <p><b>Try it.</b> Drag a wing, a foot or the head. The round handle turns one joint.</p>
-    <figure><canvas id="drawing" width="384" height="375" role="img" aria-label="The bird as it was drawn, facing forward with its wings out"></canvas><figcaption>The only drawing used</figcaption></figure>
+    <h2>Draw it frame by frame</h2>
+    <p>Inkbirb is made for cartoons drawn by hand. The drawing before yours shows through in red and the one after in blue, so you can see where the next one goes.</p>
+    <p><b>Try it.</b> The ball has just hit the ground. Press New drawing, draw where it goes next, then press Play.</p>
   </div>
-  <div class="stage">
-    <canvas id="pose" tabindex="0" role="application" aria-label="A bird with bones that you can pose. Up and Down choose a joint, Left and Right turn it."></canvas>
-    <div class="ctl"><button class="txt" id="bones" type="button">Hide the bones</button><button class="txt" id="unpose" type="button">Back to the drawing</button></div>
+  <div>
+    <canvas id="draw" width="720" height="540" aria-label="A flipbook with three drawings of a falling ball. You can add drawings and draw on them."></canvas>
+    <div class="ctl"><button class="txt" id="dnew" type="button">New drawing</button><button class="txt" id="dplay" type="button">Play</button><button class="txt" id="dwipe" type="button">Start over</button><div class="frames" id="dframes" role="group" aria-label="Drawings"></div></div>
   </div>
 </section>
 
@@ -90,6 +89,6 @@
 </footer>
 <script src="bird.js?v=a47779b9"></script>
 <script src="flip.js?v=e8b83afd"></script>
-<script src="pose.js?v=0947933b"></script>
+<script src="draw.js?v=b336b83b"></script>
 </body>
 </html>
