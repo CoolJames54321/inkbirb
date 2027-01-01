@@ -1,0 +1,8 @@
+{
+ "version": "1.12.0",
+ "file": "app-1.12.0.asar",
+ "size": 2524642,
+ "sha256": "cb4111ce0542ae47e2c27bdd3dd7fedef54329cbd9da5fb70e87ea6fe4739aca",
+ "shell": 2,
+ "notes": "Rigs are gone. Inkbirb is for drawing frame by frame. Old projects with rigs open with every pose as a drawing. Attach smart objects from the right-click menu."
+}
